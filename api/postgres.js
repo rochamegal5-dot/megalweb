@@ -248,8 +248,20 @@ try {
         const bat = parseFloat(body.bateria ?? body.battery ?? 0) || 0;
         const repId = String(body.repartidor_id || body.device_id || body.repartidor || '');
         const fechaLocal = body.fecha_local || body.hoy || new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
-        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal})`;
-        return res.status(200).json({ ok: true });
+        const eventId = typeof body.event_id === 'string' && body.event_id.trim() ? body.event_id.trim() : null;
+        const capturedAt = body.timestamp ? new Date(body.timestamp) : new Date();
+        const createdAt = Number.isNaN(capturedAt.getTime()) ? new Date() : capturedAt;
+        const inserted = await sql`
+          INSERT INTO gps_locations
+            (client_event_id, repartidor_id, device_id, lat, lng, latitude, longitude,
+             velocidad, speed, bateria, battery, fecha_local, hoy, created_at)
+          VALUES
+            (${eventId}, ${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng},
+             ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${createdAt.toISOString()})
+          ON CONFLICT (client_event_id) DO NOTHING
+          RETURNING id
+        `;
+        return res.status(200).json({ ok: true, duplicate: inserted.rows.length === 0 });
       }
 
       if (table === 'puntos_ref') { await sql`INSERT INTO puntos_ref (id, nombre, direccion, lat, lng, latitud, longitud) VALUES (${body.id}, ${body.nombre}, ${body.direccion||''}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}, direccion=${body.direccion||''}`; return res.status(200).json({ ok: true }); }
