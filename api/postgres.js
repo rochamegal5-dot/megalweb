@@ -251,6 +251,11 @@ try {
         const eventId = typeof body.event_id === 'string' && body.event_id.trim() ? body.event_id.trim() : null;
         const capturedAt = body.timestamp ? new Date(body.timestamp) : new Date();
         const createdAt = Number.isNaN(capturedAt.getTime()) ? new Date() : capturedAt;
+        // No recuperar ni insertar ubicaciones con más de 48 horas.
+        // La respuesta OK permite que Android retire el evento vencido de su cola.
+        if (createdAt.getTime() < Date.now() - 48 * 60 * 60 * 1000) {
+          return res.status(200).json({ ok: true, expired: true });
+        }
         const inserted = await sql`
           INSERT INTO gps_locations
             (client_event_id, repartidor_id, device_id, lat, lng, latitude, longitude,
