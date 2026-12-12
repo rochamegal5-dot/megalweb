@@ -265,7 +265,7 @@ try {
           VALUES
             (${eventId}, ${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng},
              ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${createdAt.toISOString()})
-          ON CONFLICT (client_event_id) DO NOTHING
+          ON CONFLICT (client_event_id) WHERE client_event_id IS NOT NULL DO NOTHING
           RETURNING id
         `;
         return res.status(200).json({ ok: true, duplicate: inserted.rows.length === 0 });
