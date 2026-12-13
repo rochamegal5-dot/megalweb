@@ -27,12 +27,13 @@ export default async function handler(req, res) {
 
   try {
     const parsed = new URL(selected[1]);
+    const databasePath = parsed.pathname.startsWith('/') ? parsed.pathname.slice(1) : parsed.pathname;
     return res.status(200).json({
       ok: true,
       configured: true,
       selectedVariable: selected[0],
       host: parsed.hostname,
-      database: parsed.pathname.replace(/^\\//, '') || null,
+      database: databasePath || null,
       vercelEnvironment: process.env.VERCEL_ENV || null,
       gitBranch: process.env.VERCEL_GIT_COMMIT_REF || null,
       neonBranch: process.env.NEON_BRANCH || null,
