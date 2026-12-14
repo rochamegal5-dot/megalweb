@@ -21,3 +21,23 @@ jobs:
         run: |
           set -e
           find api -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Check inline JavaScript in web dashboard
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const os = require('node:os');
+          const path = require('node:path');
+          const { execFileSync } = require('node:child_process');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
+            .filter((match) => !/\\bsrc\\s*=/.test(match[1]))
+            .map((match) => match[2]);
+          if (!scripts.length) throw new Error('No se encontraron scripts inline para validar');
+          const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'megalweb-js-'));
+          scripts.forEach((source, index) => {
+            const file = path.join(dir, `inline-${index + 1}.js`);
+            fs.writeFileSync(file, source);
+            execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          });
+          console.log(`JavaScript inline validado: ${scripts.length} scripts`);
+          NODE
