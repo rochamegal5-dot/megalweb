@@ -28,6 +28,7 @@ try {
     await sql`ALTER TABLE repartidores ADD COLUMN IF NOT EXISTS telefono TEXT DEFAULT ''`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_venta DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_compra DOUBLE PRECISION DEFAULT 0`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS venta_repartidor BOOLEAN DEFAULT TRUE`;
     await sql`CREATE TABLE IF NOT EXISTS finanzas (id SERIAL PRIMARY KEY, fecha DATE DEFAULT CURRENT_DATE, tipo TEXT, categoria TEXT, descripcion TEXT, monto DOUBLE PRECISION DEFAULT 0, metodo_pago TEXT DEFAULT 'contado')`;
     await sql`ALTER TABLE deposito ADD COLUMN IF NOT EXISTS kilos_restantes DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS kilos DOUBLE PRECISION DEFAULT 0`;
@@ -231,9 +232,10 @@ try {
         const ex = await sql`SELECT * FROM productos WHERE id=${idProd}`;
         const nombreFinal = body.nombre ?? ex.rows[0]?.nombre ?? '';
         const tipoFinal = body.tipo ?? ex.rows[0]?.tipo ?? 'gas';
+        const ventaRepartidor = body.venta_repartidor === undefined ? (ex.rows[0]?.venta_repartidor ?? tipoFinal === 'gas') : Boolean(body.venta_repartidor);
         const pv = limpiar(body.precio_venta ?? body.precio ?? body.venta ?? body.precioVenta) ?? ex.rows[0]?.precio_venta ?? ex.rows[0]?.precio ?? 0;
         const pc = limpiar(body.precio_compra ?? body.compra ?? body.precioCompra) ?? ex.rows[0]?.precio_compra ?? 0;
-        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}`;
+        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra, venta_repartidor) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}, ${ventaRepartidor}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}, venta_repartidor=${ventaRepartidor}`;
         return res.status(200).json({ ok: true });
       }
 
