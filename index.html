@@ -1901,14 +1901,1094 @@ window.ajustarStockAutomatico = async function({tipoVenta, kg, cantidad, prodId}
 
  
 window.venderFraccionado = async function(k){
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'}); const dep=(await r.json()).data||[];
-  const tubo=dep.find(d=> String(d.producto_id).includes('43')); const disp=parseFloat(tubo?.kilos_restantes)||43.5;
-  if(disp < k) return alert(`Sin gas: Disponible ${disp}kg, pediste ${k}kg`);
-  if(!confirm(`¿Vender ${k}kg fraccionado $${k*160}?`)) return;
+  k=Number(k);
+  if(!Number.isFinite(k)||k<1||k>3) return alert('La recarga debe ser de 1 a 3 kg.');
+  const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+  const j=await r.json(), dep=j.data||[];
+  const tubo=dep.find(d=>String(d.producto_id)==='43.5');
+  const disp=Number(tubo?.kilos_en_uso ?? tubo?.kilos_restantes);
+  if(!tubo||Number(tubo.en_uso)!==1||!Number.isFinite(disp)) return alert('No hay un tubo de 43,5 kg registrado y marcado en uso.');
+  if(disp<k) return alert('Gas insuficiente: quedan '+disp.toFixed(2)+' kg y solicitaste '+k+' kg.');
+  if(!confirm('¿Vender '+k+' kg fraccionados por 
+
+window.cambiarTubo43 = async function(){
+  if(!confirm('¿Confirmás el cambio físico? El tubo en uso pasa a vacío, uno lleno pasa a uso y el remanente se registra como pérdida.')) return;
+  try{
+    const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'cambiar_tubo_43'})});
+    const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo registrar el cambio');
+    alert('Cambio registrado. Remanente perdido: '+Number(j.remanente_perdido||0).toFixed(2)+' kg. Nuevo tubo en uso: 43,5 kg.');
+    await cargarTuboEnUso(); await cargarStock();
+  }catch(e){alert('Error al cambiar el tubo: '+e.message);}
+};
+
+function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
+function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
+async function guardarIngresoInicial(){
+  const pid=document.getElementById('ingInicialProd').value;
+  const llenas=parseInt(document.getElementById('ingInicialLlenas').value)||0;
+  const vacias=parseInt(document.getElementById('ingInicialVacias').value)||0;
+  const para_cambio=parseInt(document.getElementById('ingInicialCambio').value)||0;
+  let en_uso=0, kilos_restantes=0;
+  if(pid==='43.5'){
+    const actual=await fetch(API+'?table=deposito',{cache:'no-store'}).then(r=>r.json());
+    const existente=(actual.data||[]).find(x=>String(x.producto_id)==='43.5');
+    en_uso=existente ? (parseInt(existente.en_uso)||0) : 1;
+    kilos_restantes=existente ? Number(existente.kilos_en_uso ?? existente.kilos_restantes ?? 0) : 43.5;
+    if(en_uso>1) return alert('El balance de 43,5 kg no puede tener más de un tubo en uso.');
+    if(en_uso===1 && (!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5)) return alert('Revisá los kilos del tubo en uso.');
+  }
+  const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
+  const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
+  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
+}
+function abrirModalIngresoRemito(){
+  ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
+  const numero=document.getElementById('ingRemitoNum'); if(numero) numero.value='';
+  calcularBalanceRemito();
+  fetch(API+'?table=proveedores',{cache:'no-store'}).then(r=>r.json()).then(j=>{
+    const sel=document.getElementById('ingRemitoProv');
+    if(sel) sel.innerHTML = (j.data||[]).map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('') || '<option value="prov_default">Proveedor General</option>';
+  });
+  document.getElementById('modalIngresoRemito').classList.remove('hidden'); document.getElementById('modalIngresoRemito').style.display='flex';
+}
+function cerrarModalIngresoRemito(){ const m=document.getElementById('modalIngresoRemito'); m.classList.add('hidden'); m.style.display='none'; }
+function calcularBalanceRemito(){
+  const trae=parseInt(document.getElementById('ingRemitoTraeLlenas')?.value)||0;
+  const nuevosCompletos=parseInt(document.getElementById('ingRemitoNuevos')?.value)||0;
+  const nuevosVacios=parseInt(document.getElementById('ingRemitoVaciosNuevos')?.value)||0;
+  const llevaVacias=parseInt(document.getElementById('ingRemitoLlevaVacias')?.value)||0;
+  const llevaCambio=parseInt(document.getElementById('ingRemitoLlevaCambio')?.value)||0;
+  const recargas=trae-nuevosCompletos;
+  const info=document.getElementById('balanceRemitoInfo');
+  if(!info) return;
+  if([trae,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio].some(n=>n<0)){
+    info.textContent='⚠ Las cantidades no pueden ser negativas'; info.style.background='#ef444420'; return;
+  }
+  if(trae===0 && nuevosVacios===0){
+    info.textContent='Ingresá las cantidades del remito'; info.style.background='#0f172a'; return;
+  }
+  if(nuevosCompletos>trae){
+    info.textContent='⚠ La compra completa no puede superar las llenas que trae'; info.style.background='#ef444420'; return;
+  }
+  const devoluciones=llevaVacias+llevaCambio;
+  if(recargas===devoluciones){
+    info.innerHTML=`✅ Intercambio equilibrado: ${recargas} recargas = ${llevaVacias} vacías + ${llevaCambio} cambios. Compras nuevas: ${nuevosCompletos} completas y ${nuevosVacios} envases vacíos.`;
+    info.style.background='#22c55e20';
+  }else{
+    info.innerHTML=`⚠ Diferencia en intercambio: ${recargas} recargas y ${devoluciones} envases devueltos. Revisá el remito.`;
+    info.style.background='#f59e0b20';
+  }
+}
+async function guardarIngresoRemito(){
+  const prod=String(document.getElementById('ingRemitoProd').value);
+  const traeLlenas=parseInt(document.getElementById('ingRemitoTraeLlenas').value)||0;
+  const nuevosCompletos=parseInt(document.getElementById('ingRemitoNuevos').value)||0;
+  const nuevosVacios=parseInt(document.getElementById('ingRemitoVaciosNuevos').value)||0;
+  const llevaVacias=parseInt(document.getElementById('ingRemitoLlevaVacias').value)||0;
+  const llevaCambio=parseInt(document.getElementById('ingRemitoLlevaCambio').value)||0;
+  const prov=document.getElementById('ingRemitoProv').value||'Prov';
+  const num=document.getElementById('ingRemitoNum').value||'S/N';
+  const cantidades=[traeLlenas,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio];
+  if(cantidades.some(n=>!Number.isInteger(n)||n<0)) return alert('Las cantidades deben ser números enteros no negativos.');
+  if(cantidades.every(n=>n===0)) return alert('Ingresá al menos un movimiento del remito.');
+  if(nuevosCompletos>traeLlenas) return alert('La compra completa no puede superar la cantidad de llenas recibidas.');
+  const recargas=traeLlenas-nuevosCompletos;
+  if(recargas!==llevaVacias+llevaCambio) return alert('El intercambio no está equilibrado. Las recargas deben corresponder a las vacías y cambios que retira el proveedor.');
+  try{
+    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+    if(!r.ok) throw new Error('No se pudo consultar el stock del depósito.');
+    const j=await r.json();
+    const dep=j.data||[];
+    const item=dep.find(d=>String(d.producto_id)===prod);
+    const llenasActuales=parseInt(item?.llenas)||0;
+    const vaciasActuales=parseInt(item?.vacias)||0;
+    const cambiosActuales=parseInt(item?.para_cambio ?? item?.defectuosas)||0;
+    if(llevaVacias>vaciasActuales) return alert(`No hay suficientes vacías de ${prod} kg. Disponibles: ${vaciasActuales}.`);
+    if(llevaCambio>cambiosActuales) return alert(`No hay suficientes garrafas en cambio de ${prod} kg. Disponibles: ${cambiosActuales}.`);
+    const nuevoStock={
+      producto_id:prod,
+      llenas:llenasActuales+traeLlenas,
+      vacias:vaciasActuales-llevaVacias+nuevosVacios,
+      para_cambio:cambiosActuales-llevaCambio,
+      defectuosas:cambiosActuales-llevaCambio,
+      en_uso:parseInt(item?.en_uso)||0,
+      kilos_en_uso:parseFloat(item?.kilos_en_uso ?? item?.kilos_restantes)||0,
+      kilos_restantes:parseFloat(item?.kilos_restantes ?? item?.kilos_en_uso)||0,
+      accion:'balance_inicial'
+    };
+    const guardar=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(nuevoStock)});
+    const guardado=await guardar.json();
+    if(!guardar.ok||guardado.ok===false) throw new Error(guardado.error||'No se pudo guardar el stock del remito.');
+    const movimiento={
+      id:'REM_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
+      tipo_mov:'ingreso_remito',
+      producto_id:prod,
+      llenas:traeLlenas,
+      vacias:nuevosVacios-llevaVacias,
+      defectuosas:-llevaCambio,
+      observaciones:`Proveedor: ${prov}; Remito: ${num}; Compra completa: ${nuevosCompletos}; Compra envase vacío: ${nuevosVacios}; Recargas: ${recargas}; Retira vacías: ${llevaVacias}; Retira cambios: ${llevaCambio}`,
+      fecha:new Date().toISOString()
+    };
+    const rm=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(movimiento)});
+    if(!rm.ok) alert('Stock actualizado, pero no se pudo guardar el historial del movimiento. Revisar movimientos_stock.');
+    cerrarModalIngresoRemito();
+    await cargarStock();
+    if(typeof cargarTuboEnUso==='function') await cargarTuboEnUso();
+    alert(`✅ Remito ${num} guardado. Stock actualizado.`);
+  }catch(e){console.error('guardarIngresoRemito',e);alert('❌ Error al guardar remito: '+e.message);}
+}
+
+// --- VENTAS MEGAL FINAL ---
+window.PRODUCTOS_MEGAL_DEFAULT = [
+  {id:'11', nombre:'Garrafa 11kg', tipo:'gas', precio_compra:550, precio_venta:750, kg:11},
+  {id:'13', nombre:'Garrafa 13kg', tipo:'gas', precio_compra:600, precio_venta:850, kg:13},
+  {id:'45', nombre:'Garrafa 45kg', tipo:'gas', precio_compra:2000, precio_venta:2800, kg:45},
+];
+window._modoMostrador = window._modoMostrador || 'retira';
+window.extraerKgDeProducto = function(prodId){
+  const s=String(prodId).toLowerCase();
+  if(s.includes('11')) return 11;
+  if(s.includes('13')) return 13;
+  if(s.includes('45')) return 45;
+  if(s.includes('43')) return 43.5;
+  return 13;
+};
+window.getTipoCliente = function(){ return document.getElementById('vmTipoCliente')?.value || 'consumidor_final'; };
+window.getModoVenta = function(){ return document.getElementById('vmModo')?.value || window._modoMostrador; };
+window.setMostradorModo = function(modo){
+  window._modoMostrador=modo;
+  const m=document.getElementById('vmModo'); if(m) m.value=modo;
+  const bR=document.getElementById('btnMostradorRetira'); const bD=document.getElementById('btnMostradorDomicilio');
+  if(bR&&bD){
+    if(modo==='retira'){ bR.style.background='#38bdf8'; bR.style.color='#000'; bD.style.background='#1f2937'; bD.style.color='#94a3b8'; }
+    else { bD.style.background='#38bdf8'; bD.style.color='#000'; bR.style.background='#1f2937'; bR.style.color='#94a3b8'; }
+  }
+  actualizarReglaFlete();
+};
+window.actualizarReglaFlete = function(){
+  const operacion=document.getElementById('ventaTipoOperacion')?.value;
+  if(operacion==='cambio_falla'){
+    const precio=document.getElementById('vmPrecio'); const flete=document.getElementById('vmFlete');
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+    calcularTotalMostrador(); return;
+  }
+  const tipo=getTipoCliente(); const modo=getModoVenta();
+  const fleteInput=document.getElementById('vmFlete'); const info=document.getElementById('vmFleteInfo');
+  if(!fleteInput) return;
+  if(modo==='retira'){
+    fleteInput.value=0; fleteInput.disabled=true; fleteInput.style.background='#111827';
+    if(info) info.textContent='Retira en local = $0 BLOQUEADO';
+  } else if(String(tipo).includes('comercio')){
+    fleteInput.value=0; fleteInput.disabled=true; fleteInput.style.background='#111827';
+    if(info) info.textContent='Comercio = $0 BLOQUEADO';
+  } else {
+    fleteInput.disabled=false; fleteInput.style.background='#0f172a';
+    if(parseInt(fleteInput.value)===0) fleteInput.value=150;
+    if(info) info.textContent='Domicilio = $150 (editable)';
+  }
+  calcularTotalMostrador();
+};
+window.actualizarOperacionMostrador = function(){
+  const tipo=document.getElementById('ventaTipoOperacion')?.value||'solo_gas';
+  const precio=document.getElementById('vmPrecio');
+  const flete=document.getElementById('vmFlete');
+  if(tipo==='cambio_falla'){
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+  }else{
+    const sel=document.getElementById('vmProducto');
+    const opt=sel?.selectedOptions?.[0];
+    if(precio){ precio.disabled=false; precio.value=opt?.dataset?.precio||0; }
+    actualizarReglaFlete();
+  }
+  calcularTotalMostrador();
+};
+window.calcularTotalMostrador = function(){
+  const cant=parseInt(document.getElementById('vmCant')?.value)||1;
+  const precio=parseFloat(document.getElementById('vmPrecio')?.value)||0;
+  const flete=parseFloat(document.getElementById('vmFlete')?.value)||0;
+  const el=document.getElementById('vmTotal'); if(el) el.textContent='$'+(cant*precio+flete);
+};
+
+window.cargarProductosParaVentas = async function(){
+  const sel = document.getElementById('vmProducto');
+  if(!sel){ alert('No encuentro vmProducto'); return; }
+
+  let lista = [];
+
+  try{
+    // 1. Leer del módulo Productos real
+    const r = await fetch('/api/postgres?table=productos&t=' + Date.now());
+    const j = await r.json();
+    const prods = (j.data || j || []).filter(p => p && (p.id || p.codigo));
+
+    console.log('Productos desde modulo Productos:', prods.length, prods);
+
+    // 2. Precio por kg del fraccionado desde Productos
+    // En Productos tenés un producto "fraccionado" con Venta = precio por kg
+    // Si está en 300, cambialo a 160 en Productos. Si no existe, usa 160.
+    const fracProd = prods.find(p => String(p.id || p.codigo || '').toLowerCase().includes('fracc'));
+    const precioKg = fracProd ? parseFloat(fracProd.precio_venta || fracProd.precio || fracProd.venta || 160) : 160;
+
+    // 3. Gas / Tubo desde Productos, sin fraccionado
+    const gas = prods.filter(p => !String(p.id || p.codigo || '').toLowerCase().includes('fracc'));
+
+    gas.forEach(p => {
+      const id = String(p.id || p.codigo);
+      let precio = parseFloat(p.precio_venta || p.precio || p.venta || 0);
+      // 43.5 en Productos está en $0, lo dejamos en 3400 como respaldo
+      if((!precio || precio <= 0) && id === '43.5') precio = 3400;
+      if(!precio || precio <= 0) return; // no mostrar productos sin precio
+      const kg = parseFloat(p.kg || p.kilos || (id === '11' ? 11 : id === '13' ? 13 : id === '45' ? 45 : id === '43.5' ? 43.5 : 0));
+      lista.push({ id, nombre: p.nombre || p.name || id, precio_venta: precio, kg });
+    });
+
+    // 4. Si Productos está vacío, respaldo con los viejos (para no quedarte sin ventas)
+    if(lista.length === 0){
+      console.log('Productos vacío, usando respaldo');
+      lista = [
+        {id:'11', nombre:'Garrafa 11kg', precio_venta:1029, kg:11},
+        {id:'13', nombre:'Garrafa 13kg', precio_venta:1216, kg:13},
+        {id:'45', nombre:'Garrafa 45kg', precio_venta:4210, kg:45},
+        {id:'43.5', nombre:'Tubo 43.5kg Madre', precio_venta:3400, kg:43.5},
+      ];
+    }
+
+    // 5. FRACC generados del precio por kg REAL de Productos
+    [1, 1.5, 2, 2.5, 3].forEach(k => {
+      lista.push({ id:'FRACC_' + k, nombre:'Fracc ' + k + 'kg', precio_venta: Math.round(k * precioKg), kg: k });
+    });
+
+  }catch(e){
+    console.error('Error leyendo Productos, uso respaldo', e);
+    lista = [
+      {id:'11', nombre:'Garrafa 11kg', precio_venta:1029, kg:11},
+      {id:'13', nombre:'Garrafa 13kg', precio_venta:1216, kg:13},
+      {id:'45', nombre:'Garrafa 45kg', precio_venta:4210, kg:45},
+      {id:'43.5', nombre:'Tubo 43.5kg Madre', precio_venta:3400, kg:43.5},
+      {id:'FRACC_1', nombre:'Fracc 1kg', precio_venta:160, kg:1},
+      {id:'FRACC_1.5', nombre:'Fracc 1.5kg', precio_venta:240, kg:1.5},
+      {id:'FRACC_2', nombre:'Fracc 2kg', precio_venta:320, kg:2},
+      {id:'FRACC_2.5', nombre:'Fracc 2.5kg', precio_venta:400, kg:2.5},
+      {id:'FRACC_3', nombre:'Fracc 3kg', precio_venta:480, kg:3}
+    ];
+  }
+
+  // 6. Lo mismo que antes, pero con la lista de Productos
+  window.productosCache = lista;
+  sel.innerHTML = '<option value="">-- Seleccione --</option>' + lista.map(p => `<option value="${p.id}" data-precio="${p.precio_venta}">${p.id} - ${p.nombre} ($${p.precio_venta})</option>`).join('');
+  sel.onchange = function(){
+    const opt = this.selectedOptions[0];
+    const precio = opt?.dataset?.precio || 0;
+    const inp = document.getElementById('vmPrecio');
+    if(inp){ inp.value = precio; }
+    if(typeof actualizarOperacionMostrador==='function') actualizarOperacionMostrador();
+    else calcularTotalMostrador();
+  };
+  console.log('OK productos desde Productos', lista.length);
+};
+
+
+window.cargarVentasHoy = async function(){
+  try{
+    const r=await fetch(API+'?table=ventas',{cache:'no-store'}); const j=await r.json(); let ventas=j.data||[];
+    const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' });
+   ventas=ventas.filter(v=>{ const fv=(v.fecha||'').toString().split('T')[0]; return fv===hoy || v.hoy===hoy || v.canal==='mostrador'; });
+    ventas.sort((a,b)=> new Date(b.fecha)-new Date(a.fecha));
+    const el=document.getElementById('ventasHoyTabla'); if(!el) return;
+    if(!ventas.length){ el.innerHTML=`<div style="padding:12px;background:#0f172a;border-radius:8px;color:#64748b;text-align:center">Sin ventas hoy (${hoy})</div>`; return; }
+    const tot=ventas.reduce((s,v)=>s+(parseFloat(v.total)||0),0);
+    el.innerHTML=`<div style="margin-bottom:8px;color:#94a3b8;font-size:12px">${ventas.length} ventas - Total $${tot}</div><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#0f172a"><th style="padding:6px;border:1px solid #1f2937">Hora</th><th style="padding:6px;border:1px solid #1f2937">Cliente</th><th style="padding:6px;border:1px solid #1f2937">Prod</th><th style="padding:6px;border:1px solid #1f2937">Flete</th><th style="padding:6px;border:1px solid #1f2937">Total</th></tr></thead><tbody>${ventas.map(v=>`<tr><td style="padding:4px;border:1px solid #1f2937">${v.fecha_local||(v.fecha||'').substring(11,19)}</td><td style="padding:4px;border:1px solid #1f2937">${v.cliente_nombre||'Mostrador'}</td><td style="padding:4px;border:1px solid #1f2937">${v.producto_id} x${v.cantidad}</td><td style="padding:4px;border:1px solid #1f2937;color:${v.flete>0?'#f59e0b':'#64748b'}">$${v.flete||0}</td><td style="padding:4px;border:1px solid #1f2937;color:#22c55e;font-weight:900">$${v.total||0}</td></tr>`).join('')}</tbody></table>`;
+  }catch(e){ console.error('cargarVentasHoy',e); }
+};
+
+  let camFiltroRep = 'todos';
+
+async function cargarCamionetaApp(){
+  try{
+    const hoy = new Date().toISOString().slice(0,10);
+    const get = async (t) => { try{ const r = await fetch('/api/postgres?table='+t); const j = await r.json(); return j.data || j.rows || (Array.isArray(j) ? j : []); }catch(e){ return []; } };
+    const ventas = await get('ventas');
+    const hoyVentas = ventas.filter(v => String(v.fecha||v.created_at||'').slice(0,10) === hoy && v.origen === 'app');
+    const reps = await get('repartidores');
+    const stock = await get('stock_camioneta');
+    const prods = await get('productos');
+    const clientes = await get('clientes');
+
+    let total=0, llenas=0, fiado=0;
+    hoyVentas.forEach(v=>{ total+=parseFloat(v.total)||0; llenas+=parseInt(v.cantidad_llenas)||0; if(v.estado==='Pendiente') fiado+=parseFloat(v.total)||0; });
+    const elTotal = document.getElementById('camTotalHoy'); if(elTotal) elTotal.textContent = "$"+total.toLocaleString('es-UY');
+    const elLlenas = document.getElementById('camLlenasHoy'); if(elLlenas) elLlenas.textContent = llenas;
+    const elFiado = document.getElementById('camFiadoHoy'); if(elFiado) elFiado.textContent = "$"+fiado.toLocaleString('es-UY');
+
+    const todosReps = reps.length ? reps : [...new Set(hoyVentas.map(v=>String(v.repartidor_id)))].map(id=>({id, nombre:id}));
+    const elFiltros = document.getElementById('camFiltrosRep');
+    if(elFiltros){
+      elFiltros.innerHTML =
+        `<button onclick="camFiltroRep='todos';cargarCamionetaApp()" style="background:${camFiltroRep==='todos'?'#0ea5e9':'#1f2937'};color:white;padding:6px 12px;border:none;border-radius:999px;font-weight:bold">Todos</button>` +
+        todosReps.map(r=>`<button onclick="camFiltroRep='${r.id}';cargarCamionetaApp()" style="background:${camFiltroRep===String(r.id)?'#0ea5e9':'#1f2937'};color:white;padding:6px 12px;border:none;border-radius:999px">${r.nombre}</button>`).join('');
+    }
+
+    const porRep = {};
+    hoyVentas.forEach(v=>{ const k=String(v.repartidor_id); if(!porRep[k]) porRep[k]=[]; porRep[k].push(v); });
+    const keys = camFiltroRep==='todos' ? Object.keys(porRep) : [camFiltroRep].filter(k=>porRep[k]);
+
+    const elPorRep = document.getElementById('camPorRepartidor');
+    if(elPorRep){
+      if(keys.length===0){ elPorRep.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px">Sin ventas APP hoy</div>'; }
+      else {
+        elPorRep.innerHTML = keys.map(k=>{
+          const lista = porRep[k];
+          const rep = todosReps.find(r=>String(r.id)===k);
+          const nombreRep = rep ? rep.nombre : k;
+          let t=0, ll=0, fi=0;
+          lista.forEach(v=>{ t+=parseFloat(v.total)||0; ll+=parseInt(v.cantidad_llenas)||0; if(v.estado==='Pendiente') fi+=parseFloat(v.total)||0; });
+          const stockRep = stock.filter(x=>String(x.repartidor_id)===k);
+          const stockHtml = prods.filter(p=>['garrafa_11','garrafa_13','garrafa_45'].includes(p.tipo)).map(p=>{
+            const s = stockRep.find(x=>String(x.producto_id)===String(p.id));
+            return `<div style="background:#1e293b;padding:8px;border-radius:8px;text-align:center"><div style="font-size:11px;color:#94a3b8">${p.nombre}</div><b>${s?s.llenas:0} llenas</b><div style="font-size:11px">Vac: ${s?s.vacias:0}</div></div>`;
+          }).join('');
+          const ventasHtml = lista.slice().reverse().map(v=>{
+            const c = clientes.find(x=>String(x.id)===String(v.cliente_id));
+            const pr = prods.find(x=>String(x.id)===String(v.producto_id));
+            const nombre = c ? ((c.nombre||'')+' '+((c.apellido||c.apellido1||''))) : (v.tipo_cliente||'Particular');
+            return `<div style="display:flex;justify-content:space-between;background:#1e293b;padding:8px;border-radius:8px;margin-bottom:4px"><div><b>${nombre} - ${pr?pr.nombre:''} x${v.cantidad_llenas}</b><div style="font-size:11px;color:#94a3b8">${v.tipo_venta} - ${v.metodo_pago} - ${v.estado}</div></div><b style="color:#22c55e">$${(parseFloat(v.total)||0).toLocaleString('es-UY')}</b></div>`;
+          }).join('');
+          return `<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:12px">
+            <div style="display:flex;justify-content:space-between"><b style="font-size:16px">👤 ${nombreRep}</b><span style="background:#22c55e;color:white;padding:2px 8px;border-radius:999px;font-size:12px">${lista.length} ventas</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0;text-align:center">
+              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">VENDIDO</div><b style="color:#22c55e">$${t.toLocaleString('es-UY')}</b></div>
+              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">LLENAS</div><b>${ll}</b></div>
+              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">FIADO</div><b style="color:#f87171">$${fi.toLocaleString('es-UY')}</b></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px">${stockHtml}</div>
+            <div>${ventasHtml}</div>
+          </div>`;
+        }).join('');
+      }
+    }
+  }catch(e){ console.error('Camioneta APP:', e); }
+}
+window.cargarCamionetaApp = cargarCamionetaApp;
+    
+window.cambiarTabVentas = function(t){
+  const m=document.getElementById('ventaMostrador'); const c=document.getElementById('ventaCamioneta');
+  const bm=document.getElementById('tabVentaMostrador'); const bc=document.getElementById('tabVentaCamioneta');
+  if(m) m.classList.add('hidden'); if(c) c.classList.add('hidden');
+  if(bm){ bm.style.background='#1f2937'; bm.style.color='#94a3b8'; }
+  if(bc){ bc.style.background='#1f2937'; bc.style.color='#94a3b8'; }
+  if(t==='mostrador'){ 
+    if(m) m.classList.remove('hidden'); 
+    if(bm){ bm.style.background='#0ea5e9'; bm.style.color='white'; } 
+    cargarProductosParaVentas(); cargarVentasHoy(); actualizarReglaFlete(); calcularTotalMostrador();
+ } else { 
+    if(c) c.classList.remove('hidden'); 
+    if(bc){ bc.style.background='#0ea5e9'; bc.style.color='white'; } 
+    cargarCamionetaApp();
+}
+ } 
+ 
+
+    
+window.guardarVentaMostrador = async function(){
+  try{
+    const prodId = document.getElementById('vmProducto')?.value;
+    let tipoOp = document.getElementById('ventaTipoOperacion')?.value || 'solo_gas';
+    if(String(prodId).toLowerCase().startsWith('fracc') || String(prodId).toLowerCase().startsWith('frac')){
+      tipoOp = 'fraccionado';
+    }
+    const cantidad = parseInt(document.getElementById('vmCant')?.value) || 1;
+    const precio = parseFloat(document.getElementById('vmPrecio')?.value) || 0;
+    const flete = parseFloat(document.getElementById('vmFlete')?.value) || 0;
+    const cliente = document.getElementById('vmCliente')?.value || 'Mostrador';
+    if(!prodId) return alert('Seleccioná producto');
+
+    const id = 'V_' + Date.now();
+    const ahora = new Date();
+    const fechaISO = ahora.toISOString();
+    const fechaLocal = ahora.toLocaleString('es-UY');
+    const hoy = fechaISO.split('T')[0];
+    const total = cantidad * precio + flete;
+
+    let kg = 0;
+    if(String(prodId).toLowerCase().startsWith('fracc') || String(prodId).toLowerCase().startsWith('frac')){
+      const m = String(prodId).match(/([\d.]+)/);
+      kg = m ? parseFloat(m[0]) : 1;
+    }
+
+    // Usá API_ERP que es /api/postgres, NO API solo
+    const API_VENTAS = (typeof API_ERP !== 'undefined' ? API_ERP : '/api/postgres');
+
+    // 1. ÚNICO descuento: lo hace el backend en /ventas
+    const rVenta = await fetch(API_VENTAS + '?table=ventas', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', kilos:kg})
+    });
+    const jVenta = await rVenta.json();
+    console.log('VENTA', jVenta);
+    if(!rVenta.ok || jVenta.ok===false) throw new Error(jVenta.error || 'No se pudo registrar la venta ni actualizar el stock.');
+
+    // 2. NO llamar a ajustarStockAutomatico para fraccionado, el backend ya descontó
+    // Si es 11/13/45, el backend también ya descontó llenas/vacias, por eso lo sacamos
+    // const res = await ajustarStockAutomatico(...); // <- BORRADO, era el doble descuento
+
+    // 3. Finanzas
+    await fetch(API_VENTAS + '?table=finanzas', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({id:'FIN_'+Date.now(), fecha:hoy, tipo:'ingreso', categoria:'venta_mostrador', monto:total, descripcion:`Venta ${tipoOp} ${cantidad}x ${kg}kg a ${cliente}`, metodo_pago:document.getElementById('vmPago')?.value||'contado'})
+    });
+
+    alert(`✅ Venta $${total} - ${cantidad}x ${kg}kg (${tipoOp}) - Stock actualizado`);
+
+    // 4. Recargar TODO después del alert, con anti-caché
+    await cargarVentasHoy();
+    await cargarStock();
+    if(typeof cargarTuboEnUso === 'function') await cargarTuboEnUso();
+
+  }catch(e){ console.error(e); alert('❌ Error: '+e.message); }
+};
+
+  let _tipoCierreActual = 'parcial';
+let _datosCierreActual = null;
+
+// --- CAMBIO INICIAL / APERTURA ---
+window.getCambioInicial = function(){
+  const hoy = new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
+  const guardado = localStorage.getItem('cambio_inicial_' + hoy);
+  return guardado ? parseFloat(guardado) : 0;
+};
+
+window.guardarCambioInicial = async function(){
+  const hoy = new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
+  const valor = parseFloat(document.getElementById('inputCambioInicial').value || 0);
+  if(!valor && valor !== 0) return alert('Poné el cambio inicial, ej: 2000');
+  localStorage.setItem('cambio_inicial_' + hoy, String(valor));
+  try{
+    await fetch('/api/postgres?table=finanzas', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({tipo:'apertura_caja', fecha:hoy, fecha_local:hoy, hoy:hoy, monto:valor, descripcion:'Cambio inicial jornada', canal:'mostrador'})});
+  }catch(e){}
+  const txt = document.getElementById('textoCambioInicial');
+  if(txt) txt.textContent = 'Cambio inicial hoy: $' + valor.toFixed(0);
+  const inp = document.getElementById('inputCambioInicial');
+  if(inp) inp.value = '';
+  alert('✅ Cambio inicial guardado: $' + valor);
+  actualizarResumenCaja();
+};
+
+// --- RESUMEN CAJA CON CAMBIO ---
+window.actualizarResumenCaja = async function(){
+  try{
+    const hoy = new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
+    const r = await fetch('/api/postgres?table=ventas&t='+Date.now());
+    const j = await r.json();
+    const ventas = (j.data||[]).filter(v => (v.hoy || v.fecha_local || '').slice(0,10) === hoy);
+    const total = ventas.reduce((s,v)=> s + parseFloat(v.total||v.monto||0), 0);
+    const contado = ventas.filter(v => String(v.pago||v.metodo_pago||'Contado').toLowerCase().includes('cont')).reduce((s,v)=> s + parseFloat(v.total||0),0);
+    const otro = total - contado;
+    const cambioInicial = getCambioInicial();
+    const esperadoEnCaja = cambioInicial + contado;
+    const el = document.getElementById('resumenCajaHoy');
+    if(el) el.innerHTML = `Hoy ${hoy} — <b style="color:#fff;">${ventas.length} ventas | Total $${total.toFixed(0)} | Cambio inicial $${cambioInicial.toFixed(0)} | En caja $${esperadoEnCaja.toFixed(0)} | Otro pago $${otro.toFixed(0)}</b>`;
+    const txt = document.getElementById('textoCambioInicial');
+    if(txt && cambioInicial > 0) txt.textContent = 'Cambio inicial hoy: $' + cambioInicial.toFixed(0);
+    return {hoy, ventas, total, contado, otro, cambioInicial, esperadoEnCaja};
+  }catch(e){ console.error(e); return null; }
+};
+
+window.hacerCierreCaja = async function(tipo){
+  _tipoCierreActual = tipo;
+  const datos = await actualizarResumenCaja();
+  if(!datos) return alert('No pude leer ventas de hoy');
+  _datosCierreActual = datos;
+  document.getElementById('tituloCierre').textContent = tipo === 'final' ? '🔒 Cierre Final de Caja' : '📋 Arqueo Parcial';
+  document.getElementById('detalleCierre').innerHTML = `
+    Fecha: <b>${datos.hoy}</b><br>
+    Cambio inicial: <b>$${datos.cambioInicial.toFixed(0)}</b><br>
+    Ventas: <b>${datos.ventas.length}</b><br>
+    Total vendido: <b>$${datos.total.toFixed(0)}</b><br>
+    Ventas en efectivo (Contado): <b style="color:#22c55e;">$${datos.contado.toFixed(0)}</b><br>
+    Otro pago (transferencia / fiado): <b>$${datos.otro.toFixed(0)}</b><br>
+    <hr style="border-color:#334155;">
+    En caja tiene que haber: <b style="color:#22c55e; font-size:16px;">$${datos.esperadoEnCaja.toFixed(0)}</b> (cambio inicial + efectivo)<br>
+    ${tipo==='final' ? '<span style="color:#fca5a5;">Cierre Final: contá toda la plata incluyendo el cambio. Mañana arranca en $0.</span>' : '<span style="color:#93c5fd;">Arqueo solo para controlar, NO cierra el día.</span>'}
+  `;
+  const inp = document.getElementById('efectivoCierre');
+  inp.value = datos.esperadoEnCaja.toFixed(0);
+  document.getElementById('notaCierre').value = '';
+  document.getElementById('difCierre').textContent = '';
+  inp.oninput = () => {
+    const real = parseFloat(inp.value||0);
+    const dif = real - datos.esperadoEnCaja;
+    const d = document.getElementById('difCierre');
+    d.textContent = dif === 0 ? '✅ Caja exacta' : dif > 0 ? `🟢 Sobran $${dif.toFixed(0)}` : `🔴 Faltan $${Math.abs(dif).toFixed(0)}`;
+    d.style.color = dif === 0 ? '#22c55e' : dif > 0 ? '#22c55e' : '#ef4444';
+  };
+  inp.oninput();
+  document.getElementById('modalCierre').style.display = 'flex';
+};
+
+window.guardarCierreCaja = async function(){
+  if(!_datosCierreActual) return;
+  const efectivoReal = parseFloat(document.getElementById('efectivoCierre').value || 0);
+  const nota = document.getElementById('notaCierre').value || '';
+  const dif = efectivoReal - _datosCierreActual.esperadoEnCaja;
+  const payload = {
+    tipo: _tipoCierreActual === 'final' ? 'cierre_final' : 'arqueo_parcial',
+    fecha: _datosCierreActual.hoy,
+    fecha_local: _datosCierreActual.hoy,
+    hoy: _datosCierreActual.hoy,
+    total_ventas: _datosCierreActual.total,
+    cantidad_ventas: _datosCierreActual.ventas.length,
+    cambio_inicial: _datosCierreActual.cambioInicial,
+    efectivo_esperado: _datosCierreActual.esperadoEnCaja,
+    efectivo_real: efectivoReal,
+    diferencia: dif,
+    nota: nota,
+    canal: 'mostrador'
+  };
+  try{
+    await fetch('/api/postgres?table=finanzas', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    try{ await fetch('/api/postgres?table=cierres_caja', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}); }catch(e){}
+    alert(_tipoCierreActual === 'final' ? '🔒 Cierre Final guardado. Día cerrado.' : '📋 Arqueo guardado. Podés seguir vendiendo.');
+    document.getElementById('modalCierre').style.display = 'none';
+    if(_tipoCierreActual === 'final'){
+      const el = document.getElementById('resumenCajaHoy');
+      if(el) el.innerHTML = '✅ Día cerrado - ' + _datosCierreActual.hoy + ' | Total $' + _datosCierreActual.total.toFixed(0) + ' | Cambio inicial $' + _datosCierreActual.cambioInicial.toFixed(0);
+    }
+    if(typeof cargarVentasHoy === 'function') cargarVentasHoy();
+    actualizarResumenCaja();
+  }catch(e){ console.error(e); alert('Error guardando cierre: ' + e.message); }
+};
+
+// --- EDITAR / ELIMINAR PRODUCTOS - CORREGIDO SIN F5 ---
+async function eliminarProducto(id){
+  if(!confirm('¿Borrar el producto '+id+'?')) return;
+  await fetch(API+'?table=productos&id='+encodeURIComponent(id), {method:'DELETE'});
+  await cargarProductosCatalogo();
+  if(typeof cargarProductosParaVentas === 'function') await cargarProductosParaVentas();
+}
+// --- FINANZAS EMPRESA COMPLETA ---
+
+function cambiarCategoriasFin(){
+  const tipo = document.getElementById('finTipo').value;
+  const sel = document.getElementById('finCategoria');
+  const cats = CATEGORIAS_FIN[tipo] || [];
+  sel.innerHTML = cats.map(c=>`<option value="${c}">${c}</option>`).join('');
+}
+
+function cambiarTabFinanzas(t){
+  // Tabs que existen en TU html: resumen / ingresos / egresos / caja / deudas / cheques
+  const todos = ['tabFinResumen','tabFinIngresos','tabFinEgresos','tabFinCaja','tabFinDeudas','tabFinCheques'];
+  todos.forEach(id=>{ const el=document.getElementById(id); if(el) el.classList.add('hidden'); });
+  ['btnFinResumen','btnFinIngresos','btnFinEgresos','btnFinCaja','btnFinDeudas','btnFinCheques'].forEach(id=>{ const b=document.getElementById(id); if(b){ b.style.background='#1f2937'; b.style.color='#94a3b8'; } });
+  const mapa = { resumen:'tabFinResumen', ingresos:'tabFinIngresos', egresos:'tabFinEgresos', caja:'tabFinCaja', deudas:'tabFinDeudas', cheques:'tabFinCheques' };
+  const btnMapa = { resumen:'btnFinResumen', ingresos:'btnFinIngresos', egresos:'btnFinEgresos', caja:'btnFinCaja', deudas:'btnFinDeudas', cheques:'btnFinCheques' };
+  const div = document.getElementById(mapa[t]);
+  if(div) div.classList.remove('hidden');
+  const btn = document.getElementById(btnMapa[t]);
+  if(btn){ btn.style.background='#0ea5e9'; btn.style.color='white'; }
+  if(t==='deudas' || t==='cheques' || t==='resumen') cargarDeudasCheques();
+}
+
+async function cargarFinanzas(){
+  try{
+    const r = await fetch(`${API}?table=finanzas`,{cache:'no-store'});
+    const j = await r.json();
+    finanzasCache = j.data || [];
+    
+    const hoy = new Date(); const mes = hoy.getMonth(); const anio = hoy.getFullYear();
+    const delMes = finanzasCache.filter(f=>{ const d=new Date(f.fecha); return d.getMonth()===mes && d.getFullYear()===anio; });
+    
+    const ingresosMes = delMes.filter(f=>f.tipo==='ingreso').reduce((s,f)=>s+(parseFloat(f.monto)||0),0);
+    const egresosMes = delMes.filter(f=>f.tipo==='egreso').reduce((s,f)=>s+(parseFloat(f.monto)||0),0);
+    const balanceMes = ingresosMes - egresosMes;
+    const margen = ingresosMes>0 ? ((balanceMes/ingresosMes)*100).toFixed(1) : 0;
+    const cajaTotal = finanzasCache.reduce((s,f)=> f.tipo==='ingreso' ? s+(parseFloat(f.monto)||0) : s-(parseFloat(f.monto)||0),0);
+
+    const set = (id, val)=>{ const e=document.getElementById(id); if(e) e.textContent=val; };
+    set('finTotalIngresos', '$'+ingresosMes.toLocaleString());
+    set('finTotalEgresos', '$'+egresosMes.toLocaleString());
+    set('finBalance', '$'+balanceMes.toLocaleString());
+    const fb = document.getElementById('finBalance'); if(fb) fb.style.color = balanceMes>=0 ? '#22c55e' : '#ef4444';
+    set('finBalancePct', margen+'% margen');
+    set('finCajaTotal', '$'+cajaTotal.toLocaleString());
+    set('finCountIngresos', delMes.filter(f=>f.tipo==='ingreso').length+' mov.');
+    set('finCountEgresos', delMes.filter(f=>f.tipo==='egreso').length+' mov.');
+
+    // Top categorías
+    const topE = {}; delMes.filter(f=>f.tipo==='egreso').forEach(f=>{ topE[f.categoria]=(topE[f.categoria]||0)+(parseFloat(f.monto)||0); });
+    const topI = {}; delMes.filter(f=>f.tipo==='ingreso').forEach(f=>{ topI[f.categoria]=(topI[f.categoria]||0)+(parseFloat(f.monto)||0); });
+    const elTopE = document.getElementById('finTopEgresos'); if(elTopE) elTopE.innerHTML = Object.entries(topE).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`<div style="display:flex;justify-content:space-between;padding:4px;background:#0f172a;border-radius:4px;margin-bottom:4px"><span>${k}</span><b style="color:#ef4444">$${v}</b></div>`).join('') || '<span style="color:#64748b">Sin egresos</span>';
+    const elTopI = document.getElementById('finTopIngresos'); if(elTopI) elTopI.innerHTML = Object.entries(topI).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>`<div style="display:flex;justify-content:space-between;padding:4px;background:#0f172a;border-radius:4px;margin-bottom:4px"><span>${k}</span><b style="color:#22c55e">$${v}</b></div>`).join('') || '<span style="color:#64748b">Sin ingresos</span>';
+
+    const elUlt = document.getElementById('finUltimos'); if(elUlt) elUlt.innerHTML = finanzasCache.slice(0,10).map(f=>`<div style="display:flex;justify-content:space-between;padding:6px;background:#0f172a;border-radius:6px;margin-bottom:4px;border-left:3px solid ${f.tipo==='ingreso'?'#22c55e':'#ef4444'}"><span>${(f.fecha||'').substring(0,10)} - ${f.categoria} - ${f.descripcion||''}</span><b style="color:${f.tipo==='ingreso'?'#22c55e':'#ef4444'}">${f.tipo==='ingreso'?'+': '-'}$${f.monto}</b></div>`).join('') || 'Sin movimientos';
+
+    // Tablas ingresos/egresos con filtro fecha
+    const desde = document.getElementById('finFiltroDesde')?.value; const hasta = document.getElementById('finFiltroHasta')?.value;
+    let fIng = finanzasCache.filter(f=>f.tipo==='ingreso');
+    let fEgr = finanzasCache.filter(f=>f.tipo==='egreso');
+    if(desde){ fIng=fIng.filter(f=> new Date(f.fecha)>=new Date(desde)); fEgr=fEgr.filter(f=> new Date(f.fecha)>=new Date(desde)); }
+    if(hasta){ fIng=fIng.filter(f=> new Date(f.fecha)<=new Date(hasta+'T23:59:59')); fEgr=fEgr.filter(f=> new Date(f.fecha)<=new Date(hasta+'T23:59:59')); }
+
+    const tI = document.getElementById('tablaFinIngresos');
+    if(tI) tI.innerHTML = fIng.map(f=>`<tr><td style="padding:6px;border:1px solid #1f2937">${(f.fecha||'').substring(0,10)}</td><td style="padding:6px;border:1px solid #1f2937">${f.categoria}</td><td style="padding:6px;border:1px solid #1f2937">${f.descripcion||''}</td><td style="padding:6px;border:1px solid #1f2937">${f.metodo_pago||''}</td><td style="padding:6px;border:1px solid #1f2937;text-align:right;color:#22c55e;font-weight:bold">$${f.monto}</td><td style="padding:6px;border:1px solid #1f2937"><button onclick="eliminarFinanza(${f.id})" style="background:#ef4444;color:white;padding:2px 6px;border:none;border-radius:4px">X</button></td></tr>`).join('') || '<tr><td colspan="6" style="padding:12px;text-align:center;color:#64748b">Sin ingresos</td></tr>';
+    const tE = document.getElementById('tablaFinEgresos');
+    if(tE) tE.innerHTML = fEgr.map(f=>`<tr><td style="padding:6px;border:1px solid #1f2937">${(f.fecha||'').substring(0,10)}</td><td style="padding:6px;border:1px solid #1f2937">${f.categoria}</td><td style="padding:6px;border:1px solid #1f2937">${f.descripcion||''}</td><td style="padding:6px;border:1px solid #1f2937">${f.metodo_pago||''}</td><td style="padding:6px;border:1px solid #1f2937;text-align:right;color:#ef4444;font-weight:bold">$${f.monto}</td><td style="padding:6px;border:1px solid #1f2937"><button onclick="eliminarFinanza(${f.id})" style="background:#ef4444;color:white;padding:2px 6px;border:none;border-radius:4px">X</button></td></tr>`).join('') || '<tr><td colspan="6" style="padding:12px;text-align:center;color:#64748b">Sin egresos</td></tr>';
+
+    const totFIng = fIng.reduce((s,f)=>s+(parseFloat(f.monto)||0),0); const totFEgr = fEgr.reduce((s,f)=>s+(parseFloat(f.monto)||0),0);
+    if(document.getElementById('finFiltroIngresosTotal')) document.getElementById('finFiltroIngresosTotal').textContent = 'Total $'+totFIng;
+    if(document.getElementById('finFiltroEgresosTotal')) document.getElementById('finFiltroEgresosTotal').textContent = 'Total $'+totFEgr;
+
+    // Flujo caja 30 días
+    const flujo = {}; for(let i=29;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); const key=d.toISOString().split('T')[0]; flujo[key]={ing:0, egr:0}; }
+    finanzasCache.forEach(f=>{ const key=(f.fecha||'').toString().split('T')[0]; if(flujo[key]){ if(f.tipo==='ingreso') flujo[key].ing+=(parseFloat(f.monto)||0); else flujo[key].egr+=(parseFloat(f.monto)||0); } });
+    const elFlujo = document.getElementById('finFlujoCaja');
+    if(elFlujo) elFlujo.innerHTML = Object.entries(flujo).map(([k,v])=>{ const bal=v.ing-v.egr; return `<div style="display:flex;justify-content:space-between;padding:6px;background:#0f172a;border-radius:4px;margin-bottom:2px"><span>${k}</span><span style="color:#22c55e">+$${v.ing}</span><span style="color:#ef4444">-$${v.egr}</span><b style="color:${bal>=0?'#22c55e':'#ef4444'}">$${bal}</b></div>`; }).join('');
+
+    // Caja de hoy para el resumen
+    const hoyStr = new Date().toISOString().split('T')[0];
+    const hoyFin = finanzasCache.filter(f=> (f.fecha||'').startsWith(hoyStr));
+    const ingHoy = hoyFin.filter(f=>f.tipo==='ingreso').reduce((a,f)=>a+(parseFloat(f.monto)||0),0);
+    const egrHoy = hoyFin.filter(f=>f.tipo==='egreso').reduce((a,f)=>a+(parseFloat(f.monto)||0),0);
+    const elCajaHoy = document.getElementById('fin-caja-hoy');
+    if(elCajaHoy) elCajaHoy.textContent = '$ ' + (ingHoy-egrHoy).toLocaleString('es-UY') + ` (Ing $${ingHoy} - Egr $${egrHoy})`;
+
+  }catch(e){ console.error('finanzas error',e); }
+}
+
+// === DEUDAS / CHEQUES / TERCEROS - NUEVO, USA TUS MISMOS IDs DE RESUMEN ===
+async function cargarDeudasCheques(){
+  try{
+    const fmt = n => '$ ' + (parseFloat(n)||0).toLocaleString('es-UY');
+    const get = async (t)=>{ try{ const r=await fetch(`${API}?table=${t}&_t=${Date.now()}`); const j=await r.json(); return j.data||[]; }catch(e){ return []; } };
+    const deudas = await get('deudas');
+    const cheques = await get('cheques');
+    const terceros = await get('terceros');
+
+    const cap = deudas.find(d=>d.tipo==='capital' && d.estado==='abierta');
+    const set = (id,v)=>{ const e=document.getElementById(id); if(e) e.textContent=v; };
+    set('fin-capital-saldo', fmt(cap?.saldo||0));
+    set('fin-capital-cuota', 'Cuota mensual: ' + fmt(cap?.cuota_mensual||0));
+    const provs = deudas.filter(d=>d.tipo==='proveedor' && d.estado==='abierta');
+    set('fin-prov-total', fmt(provs.reduce((a,d)=>a+(parseFloat(d.saldo)||0),0)));
+    set('fin-prov-detalle', provs.length ? provs.map(p=>`${p.proveedor_nombre}: ${fmt(p.saldo)}`).join(' | ') : 'Sin deudas');
+    const tercs = deudas.filter(d=>d.tipo==='tercero' && d.estado==='abierta');
+    set('fin-terc-total', fmt(tercs.reduce((a,d)=>a+(parseFloat(d.saldo)||0),0)));
+    set('fin-terc-detalle', tercs.length ? tercs.map(p=>`${p.proveedor_nombre}: ${fmt(p.saldo)}`).join(' | ') : 'Sin deudas');
+
+    const tablaDeudas = deudas.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th style="text-align:left">Tipo</th><th style="text-align:left">A quién</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Cuota</th><th>Estado</th></tr>` + deudas.map(d=>`<tr><td>${d.tipo}</td><td>${d.proveedor_nombre||d.concepto}</td><td>${fmt(d.total)}</td><td>${fmt(d.pagado)}</td><td><b>${fmt(d.saldo)}</b></td><td>${fmt(d.cuota_mensual)}</td><td>${d.estado}</td></tr>`).join('') + `</table>` : 'Sin deudas';
+    const elD = document.getElementById('fin-tabla-deudas'); if(elD) elD.innerHTML = tablaDeudas;
+    const elDR = document.getElementById('fin-tabla-deudas-resumen'); if(elDR) elDR.innerHTML = '<h3>Deudas abiertas</h3>' + tablaDeudas;
+    const elC = document.getElementById('fin-tabla-cheques');
+    if(elC) elC.innerHTML = cheques.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr><th>N°</th><th>Banco</th><th>Me prestó</th><th>Entregado a</th><th>Monto</th><th>Vence</th><th>Estado</th><th></th></tr>` + cheques.map(c=>`<tr><td>${c.numero||''}</td><td>${c.banco||''}</td><td>${c.tercero_nombre||''}</td><td>${c.proveedor_nombre||'-'}</td><td>${fmt(c.monto)}</td><td>${c.fecha_vencimiento||''}</td><td>${c.estado}</td><td>${c.estado==='en_cartera'?`<button onclick="pedirEntregarCheque('${c.id}')" style="padding:4px 8px;border-radius:6px;background:#8b5cf6;color:#fff;border:0">Entregar</button>`:''}</td></tr>`).join('') + `</table>` : 'Sin cheques';
+    const elT = document.getElementById('fin-lista-terceros');
+    if(elT) elT.innerHTML = '<h3>Terceros cargados</h3>' + (terceros.length ? terceros.map(t=>`<span style="display:inline-block;background:#eef;padding:6px 10px;border-radius:20px;margin:2px">${t.nombre}</span>`).join('') : 'Ninguno. Cargá con "+ Nuevo tercero"');
+  }catch(e){ console.error('deudas error', e); }
+}
+
+async function finPost(tabla, body){ const r = await fetch(`${API}?table=${tabla}`, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)}); return await r.json(); }
+function mostrarFormFin(titulo, campos, onGuardar){
+  const form = document.getElementById('fin-form'); if(!form) return alert('Falta el div #fin-form en el HTML');
+  form.style.display='block';
+  document.getElementById('fin-form-titulo').textContent = titulo;
+  document.getElementById('fin-form-campos').innerHTML = campos.map(c=>`<label style="font-size:13px">${c.label}<br><input id="fin-${c.id}" type="${c.type||'text'}" value="${c.value||''}" placeholder="${c.ph||''}" style="width:100%;padding:8px;border:1px solid #ccc;border-radius:8px;margin-top:4px"></label>`).join('');
+  document.getElementById('fin-form-guardar').onclick = async ()=>{
+    const vals = {};
+    campos.forEach(c=> vals[c.id] = document.getElementById('fin-'+c.id).value);
+    await onGuardar(vals);
+    form.style.display='none';
+    await cargarFinanzas(); await cargarDeudasCheques();
+  };
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+function abrirFormCapital(){
+  mostrarFormFin('Registrar capital inicial', [
+    {id:'total', label:'Total que se debe de capital', type:'number'},
+    {id:'cuota_mensual', label:'Cuota mensual', type:'number'},
+    {id:'concepto', label:'Concepto', value:'Capital inicial negocio'},
+    {id:'fecha', label:'Fecha', type:'date', value: new Date().toISOString().split('T')[0]},
+  ], async v=>{
+    await finPost('deudas', {id:'deu_capital_'+Date.now(), tipo:'capital', proveedor_nombre:'Capital inicial', concepto:v.concepto, total:parseFloat(v.total)||0, pagado:0, saldo:parseFloat(v.total)||0, cuota_mensual:parseFloat(v.cuota_mensual)||0, estado:'abierta', fecha:v.fecha});
+    alert('Capital registrado');
+  });
+}
+async function pagarCuotaCapital(){
+  const deudas = await (await fetch(`${API}?table=deudas`)).json().then(j=>j.data||[]);
+  const cap = deudas.find(d=>d.tipo==='capital' && d.estado==='abierta');
+  if(!cap) return alert('No hay capital pendiente');
+  if(!confirm(`¿Pagar cuota de capital $${cap.cuota_mensual}?`)) return;
+  await finPost('finanzas', {tipo:'egreso', categoria:'Cuota capital', descripcion:'Cuota mensual capital', monto:parseFloat(cap.cuota_mensual)||0, metodo_pago:'efectivo'});
+  const ns = Math.max(0,(parseFloat(cap.saldo)||0)-(parseFloat(cap.cuota_mensual)||0));
+  await finPost('deudas', {id:cap.id, tipo:'capital', proveedor_nombre:cap.proveedor_nombre, concepto:cap.concepto, total:cap.total, pagado:(parseFloat(cap.pagado)||0)+(parseFloat(cap.cuota_mensual)||0), saldo:ns, cuota_mensual:cap.cuota_mensual, estado:ns===0?'cerrada':'abierta', fecha:cap.fecha});
+  alert('Cuota pagada'); await cargarFinanzas(); await cargarDeudasCheques();
+}
+function abrirFormCompra(){
+  mostrarFormFin('Compra a proveedor - Cuenta corriente (no sale de caja todavía)', [
+    {id:'proveedor_nombre', label:'Proveedor (nombre exacto como está cargado)'},
+    {id:'total', label:'Total de la compra', type:'number'},
+    {id:'concepto', label:'Concepto', value:'Compra gas'},
+    {id:'fecha', label:'Fecha', type:'date', value: new Date().toISOString().split('T')[0]},
+  ], async v=>{
+    const deudas = await (await fetch(`${API}?table=deudas`)).json().then(j=>j.data||[]);
+    const ex = deudas.find(d=>d.tipo==='proveedor' && d.proveedor_nombre===v.proveedor_nombre && d.estado==='abierta');
+    if(ex){ await finPost('deudas', {id:ex.id, tipo:'proveedor', proveedor_nombre:v.proveedor_nombre, concepto:ex.concepto, total:(parseFloat(ex.total)||0)+(parseFloat(v.total)||0), pagado:ex.pagado, saldo:(parseFloat(ex.saldo)||0)+(parseFloat(v.total)||0), estado:'abierta', fecha:ex.fecha}); }
+    else { await finPost('deudas', {id:'deu_prov_'+Date.now(), tipo:'proveedor', proveedor_nombre:v.proveedor_nombre, concepto:v.concepto, total:parseFloat(v.total)||0, pagado:0, saldo:parseFloat(v.total)||0, estado:'abierta', fecha:v.fecha}); }
+    alert('Compra cargada en cuenta corriente');
+  });
+}
+function abrirFormPagoProv(){
+  mostrarFormFin('Pagar a proveedor (sale de caja)', [
+    {id:'proveedor_nombre', label:'Proveedor'},
+    {id:'monto', label:'Monto que pagás', type:'number'},
+    {id:'metodo_pago', label:'Método (efectivo / transferencia)', value:'efectivo'},
+  ], async v=>{
+    await finPost('finanzas', {tipo:'egreso', categoria:'Pago proveedor', descripcion:'Pago a '+v.proveedor_nombre, monto:parseFloat(v.monto)||0, metodo_pago:v.metodo_pago});
+    const deudas = await (await fetch(`${API}?table=deudas`)).json().then(j=>j.data||[]);
+    const ex = deudas.find(d=>d.tipo==='proveedor' && d.proveedor_nombre===v.proveedor_nombre && d.estado==='abierta');
+    if(ex){ const ns = Math.max(0,(parseFloat(ex.saldo)||0)-(parseFloat(v.monto)||0)); await finPost('deudas', {id:ex.id, tipo:'proveedor', proveedor_nombre:v.proveedor_nombre, concepto:ex.concepto, total:ex.total, pagado:(parseFloat(ex.pagado)||0)+(parseFloat(v.monto)||0), saldo:ns, estado:ns===0?'cerrada':'abierta', fecha:ex.fecha}); }
+    alert('Pago registrado');
+  });
+}
+function abrirFormCheque(){
+  mostrarFormFin('Me prestaron un cheque (no toca caja)', [
+    {id:'tercero_nombre', label:'¿Quién te lo prestó?'},
+    {id:'numero', label:'N° cheque'},
+    {id:'banco', label:'Banco'},
+    {id:'monto', label:'Monto', type:'number'},
+    {id:'fecha_vencimiento', label:'Vencimiento', type:'date'},
+  ], async v=>{
+    const r = await finPost('cheques', {accion:'prestar', tercero_nombre:v.tercero_nombre, numero:v.numero, banco:v.banco, monto:parseFloat(v.monto)||0, fecha_vencimiento:v.fecha_vencimiento});
+    if(!r.ok) alert(r.error||'Error'); else alert('Cheque registrado');
+  });
+}
+function abrirFormEntregar(){
+  mostrarFormFin('Entregar cheque a proveedor (baja deuda proveedor, no toca caja)', [
+    {id:'id', label:'ID del cheque (ej: ch_...)'},
+    {id:'proveedor_nombre', label:'Proveedor al que se lo entregás'},
+  ], async v=>{
+    const r = await finPost('cheques', {accion:'entregar_a_proveedor', id:v.id, proveedor_nombre:v.proveedor_nombre});
+    if(!r.ok) alert(r.error||'Error'); else alert('Cheque entregado');
+  });
+}
+function pedirEntregarCheque(idCheque){
+  const prov = prompt('¿A qué proveedor le entregás este cheque? (nombre exacto)');
+  if(!prov) return;
+  finPost('cheques', {accion:'entregar_a_proveedor', id:idCheque, proveedor_nombre:prov}).then(async r=>{ if(!r.ok) alert(r.error||'Error'); else { alert('Cheque entregado'); await cargarDeudasCheques(); await cargarFinanzas(); }});
+}
+function abrirFormPagarTercero(){
+  mostrarFormFin('Pagar a tercero hoy con efectivo (ESTO SÍ descuenta caja)', [
+    {id:'tercero_nombre', label:'¿A quién le pagás?'},
+    {id:'monto', label:'Monto que le pagás hoy', type:'number'},
+  ], async v=>{
+    const r = await finPost('cheques', {accion:'pagar_tercero', tercero_nombre:v.tercero_nombre, monto:parseFloat(v.monto)||0});
+    if(!r.ok) alert(r.error||'Error'); else alert('Pago a tercero registrado');
+  });
+}
+function abrirFormNota(){
+  mostrarFormFin('Nota de crédito / Devolución (baja deuda proveedor)', [
+    {id:'proveedor_nombre', label:'Proveedor'},
+    {id:'motivo', label:'Motivo (ej: garrafa defectuosa)'},
+    {id:'monto', label:'Monto', type:'number'},
+    {id:'fecha', label:'Fecha', type:'date', value: new Date().toISOString().split('T')[0]},
+  ], async v=>{
+    await finPost('notas_credito', {id:'nc_'+Date.now(), proveedor_nombre:v.proveedor_nombre, motivo:v.motivo, monto:parseFloat(v.monto)||0, fecha:v.fecha});
+    alert('Nota de crédito aplicada');
+  });
+}
+function abrirFormMides(){
+  mostrarFormFin('Pago MIDES (egreso)', [
+    {id:'monto', label:'Monto', type:'number'},
+    {id:'descripcion', label:'Descripción', value:'Pago MIDES'},
+  ], async v=>{
+    await finPost('finanzas', {tipo:'egreso', categoria:'MIDES', descripcion:v.descripcion, monto:parseFloat(v.monto)||0, metodo_pago:'efectivo'});
+    alert('Pago MIDES registrado');
+  });
+}
+function abrirFormTercero(){
+  mostrarFormFin('Nuevo tercero (persona que presta cheques)', [
+    {id:'nombre', label:'Nombre'},
+    {id:'telefono', label:'Teléfono'},
+  ], async v=>{
+    await finPost('terceros', {id:'ter_'+Date.now(), nombre:v.nombre, telefono:v.telefono});
+    alert('Tercero cargado: '+v.nombre);
+  });
+}
+
+function abrirModalFinanza(){
+  document.getElementById('finId').value=''; document.getElementById('finDescripcion').value=''; document.getElementById('finMonto').value='';
+  document.getElementById('finFecha').value=new Date().toISOString().split('T')[0];
+  document.getElementById('tituloModalFinanza').textContent='Nuevo Movimiento';
+  cambiarCategoriasFin();
+  document.getElementById('modalFinanza').classList.remove('hidden'); document.getElementById('modalFinanza').style.display='flex';
+}
+function cerrarModalFinanza(){ const m=document.getElementById('modalFinanza'); m.classList.add('hidden'); m.style.display='none'; }
+
+async function guardarFinanza(){
+  const tipo = document.getElementById('finTipo').value;
+  const categoria = document.getElementById('finCategoria').value;
+  const descripcion = document.getElementById('finDescripcion').value.trim();
+  const monto = parseFloat(document.getElementById('finMonto').value)||0;
+  const metodo_pago = document.getElementById('finMetodo').value;
+  const fecha = document.getElementById('finFecha').value;
+  if(!descripcion) return alert('Descripción obligatoria');
+  if(monto<=0) return alert('Monto debe ser >0');
+  try{
+    await fetch(`${API}?table=finanzas`,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({tipo, categoria, descripcion, monto, metodo_pago, fecha})});
+    cerrarModalFinanza(); cargarFinanzas(); cargarResumen();
+  }catch(e){ alert('Error '+e.message); }
+}
+async function eliminarFinanza(id){ if(!confirm('¿Borrar movimiento?')) return; try{ await fetch(`${API}?table=finanzas&id=${id}`,{method:'DELETE'}); cargarFinanzas(); }catch(e){ alert(e.message); } }
+
+// --- CAMARAS ---
+async function cargarCamaras(){
+  try{
+    let r, j;
+    try{ r = await fetch(`${API}?table=camaras`,{cache:'no-store'}); j = await r.json(); }catch(e){ j={data:[]} }
+    camarasCache = j.data || JSON.parse(localStorage.getItem('megal_camaras')||'[]');
+    const grid = document.getElementById('gridCamaras');
+    if(!grid) return;
+    if(!camarasCache.length){ grid.innerHTML='<div class="card" style="color:#64748b;text-align:center">Sin cámaras - Agregá Mostrador, Depósito, etc</div>'; return; }
+    grid.innerHTML = camarasCache.map(c=>`
+      <div class="card" style="padding:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${c.nombre}</b><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${c.ubicacion||''}</span></div>
+        <div style="background:#000;border-radius:8px;height:180px;display:flex;align-items:center;justify-content:center;overflow:hidden">
+          ${c.url && c.url.startsWith('http') ? `<img src="${c.url}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML='<span style=color:#64748b>Sin señal</span>'">` : `<span style="color:#64748b">📹 ${c.nombre}<br><small>${c.url||'Sin URL'}</small></span>`}
+        </div>
+        <div style="display:flex;gap:4px;margin-top:8px"><button onclick="editarCamara('${c.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px;flex:1">Editar</button><button onclick="eliminarCamara('${c.id}')" style="background:#ef4444;color:white;padding:4px 8px;border:none;border-radius:4px">X</button><button onclick="window.open('${c.url}','_blank')" style="background:#0ea5e9;color:white;padding:4px 8px;border:none;border-radius:4px;flex:1">Abrir</button></div>
+      </div>`).join('');
+  }catch(e){ console.error('cam error',e); }
+}
+function abrirModalCamara(){ document.getElementById('camId').value=''; document.getElementById('camNombre').value=''; document.getElementById('camUrl').value=''; document.getElementById('camUbicacion').value=''; document.getElementById('tituloModalCamara').textContent='Nueva Cámara'; document.getElementById('modalCamara').classList.remove('hidden'); document.getElementById('modalCamara').style.display='flex'; }
+function cerrarModalCamara(){ const m=document.getElementById('modalCamara'); m.classList.add('hidden'); m.style.display='none'; }
+function editarCamara(id){ const c=camarasCache.find(x=>x.id===id); if(!c) return; document.getElementById('camId').value=c.id; document.getElementById('camNombre').value=c.nombre; document.getElementById('camUrl').value=c.url||''; document.getElementById('camUbicacion').value=c.ubicacion||''; document.getElementById('tituloModalCamara').textContent='Editar Cámara'; document.getElementById('modalCamara').classList.remove('hidden'); document.getElementById('modalCamara').style.display='flex'; }
+async function guardarCamara(){
+  const id=document.getElementById('camId').value||'cam_'+Date.now();
+  const nombre=document.getElementById('camNombre').value.trim(); 
+  const url=document.getElementById('camUrl').value.trim(); 
+  const ubicacion=document.getElementById('camUbicacion').value.trim();
+  if(!nombre) return alert('Nombre obligatorio');
+  const obj={id,nombre,url,ubicacion};
+  try{ await fetch(`${API}?table=camaras`,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj)}); }catch(_){ }
+  let arr=JSON.parse(localStorage.getItem('megal_camaras')||'[]'); 
+  arr=arr.filter(x=>x.id!==id); arr.push(obj); 
+  localStorage.setItem('megal_camaras',JSON.stringify(arr));
+  cerrarModalCamara(); cargarCamaras();
+}
+async function eliminarCamara(id){ if(!confirm('¿Borrar cámara?')) return; try{ await fetch(`${API}?table=camaras&id=${id}`,{method:'DELETE'}); }catch(_){ } let arr=JSON.parse(localStorage.getItem('megal_camaras')||'[]'); arr=arr.filter(x=>x.id!==id); localStorage.setItem('megal_camaras',JSON.stringify(arr)); cargarCamaras(); }
+
+// --- MARKETING ---
+function cambiarTabMarketing(t){
+  document.getElementById('tabMktCampanas').classList.add('hidden'); 
+  document.getElementById('tabMktClientes').classList.add('hidden');
+  const b1=document.getElementById('btnMktCamp'); if(b1){ b1.style.background='#1f2937'; b1.style.color='#94a3b8'; }
+  const b2=document.getElementById('btnMktClientes'); if(b2){ b2.style.background='#1f2937'; b2.style.color='#94a3b8'; }
+  if(t==='campanas'){ document.getElementById('tabMktCampanas').classList.remove('hidden'); if(b1){ b1.style.background='#0ea5e9'; b1.style.color='white'; } }
+  if(t==='clientes'){ document.getElementById('tabMktClientes').classList.remove('hidden'); if(b2){ b2.style.background='#0ea5e9'; b2.style.color='white'; } cargarSegmentosMkt(); }
+}
+async function cargarMarketing(){
+  marketingCache = JSON.parse(localStorage.getItem('megal_marketing')||'[]');
+  const lista=document.getElementById('listaCampanas'); if(!lista) return;
+  const act=document.getElementById('mktActivas'); if(act) act.textContent=marketingCache.filter(m=>m.estado==='activa').length;
+  const alc=document.getElementById('mktAlcance'); if(alc) alc.textContent=clientesCache.length||0;
+  const conv=marketingCache.reduce((s,m)=>s+(parseInt(m.conversiones)||0),0); 
+  const convEl=document.getElementById('mktConv'); if(convEl) convEl.textContent=conv;
+  if(!marketingCache.length){ lista.innerHTML='<div class="card" style="color:#64748b">Sin campañas - Creá la primera promo</div>'; return; }
+  lista.innerHTML=marketingCache.map(m=>`<div class="card" style="border-left:4px solid ${m.estado==='activa'?'#22c55e':'#f59e0b'}"><div style="display:flex;justify-content:space-between"><b>${m.nombre}</b><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${m.tipo} - ${m.estado}</span></div><div style="font-size:12px;margin-top:4px;color:#94a3b8">${m.descripcion||''}</div><div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px"><span>Presu: $${m.presupuesto||0}</span><div><button onclick="editarMarketing('${m.id}')" style="background:#334155;color:white;padding:2px 6px;border:none;border-radius:4px;margin-right:4px">Editar</button><button onclick="eliminarMarketing('${m.id}')" style="background:#ef4444;color:white;padding:2px 6px;border:none;border-radius:4px">X</button></div></div></div>`).join('');
+}
+function cargarSegmentosMkt(){
+  const cont=document.getElementById('mktSegmentos'); if(!cont) return;
+  const porTipo={}; clientesCache.forEach(c=>{ const t=c.tipo||'consumidor_final'; porTipo[t]=(porTipo[t]||0)+1; });
+  cont.innerHTML=Object.entries(porTipo).map(([k,v])=>`<div class="card" style="text-align:center"><b style="font-size:20px">${v}</b><br><span style="font-size:11px;color:#94a3b8">${k}</span></div>`).join('') || '<span style="color:#64748b">Sin clientes cargados</span>';
+  const prev=document.getElementById('mktPreviewEnvio'); if(prev) prev.textContent=`Se enviaría a ${clientesCache.length} clientes (simulado)`;
+}
+function abrirModalMarketing(){ document.getElementById('mktId').value=''; document.getElementById('mktNombre').value=''; document.getElementById('mktDesc').value=''; document.getElementById('mktPresu').value=0; document.getElementById('modalMarketing').classList.remove('hidden'); document.getElementById('modalMarketing').style.display='flex'; }
+function cerrarModalMarketing(){ const m=document.getElementById('modalMarketing'); m.classList.add('hidden'); m.style.display='none'; }
+function editarMarketing(id){ const m=marketingCache.find(x=>x.id===id); if(!m) return; document.getElementById('mktId').value=m.id; document.getElementById('mktNombre').value=m.nombre; document.getElementById('mktTipo').value=m.tipo; document.getElementById('mktEstado').value=m.estado; document.getElementById('mktDesc').value=m.descripcion; document.getElementById('mktPresu').value=m.presupuesto||0; document.getElementById('modalMarketing').classList.remove('hidden'); document.getElementById('modalMarketing').style.display='flex'; }
+function guardarMarketing(){
+  const id=document.getElementById('mktId').value||'mkt_'+Date.now();
+  const obj={id, nombre:document.getElementById('mktNombre').value.trim(), tipo:document.getElementById('mktTipo').value, estado:document.getElementById('mktEstado').value, descripcion:document.getElementById('mktDesc').value.trim(), presupuesto:parseFloat(document.getElementById('mktPresu').value)||0, conversiones:0};
+  if(!obj.nombre) return alert('Nombre obligatorio');
+  marketingCache=marketingCache.filter(x=>x.id!==id); marketingCache.push(obj); localStorage.setItem('megal_marketing',JSON.stringify(marketingCache));
+  cerrarModalMarketing(); cargarMarketing();
+}
+function eliminarMarketing(id){ if(!confirm('¿Borrar campaña?')) return; marketingCache=marketingCache.filter(x=>x.id!==id); localStorage.setItem('megal_marketing',JSON.stringify(marketingCache)); cargarMarketing(); }
+function enviarMktMasivo(){
+  const seg=document.getElementById('mktSegmentoSel').value; const msg=document.getElementById('mktMensaje').value.trim();
+  if(!msg) return alert('Escribí mensaje');
+  let cant=clientesCache.length; if(seg!=='todos') cant=clientesCache.filter(c=>(c.tipo||'consumidor_final')===seg).length;
+  const prev=document.getElementById('mktPreviewEnvio'); if(prev) prev.innerHTML=`✅ Simulado: se enviaría <b>"${msg}"</b> a <b>${cant} clientes</b> del segmento <b>${seg}</b>`;
+  const nid='mkt_'+Date.now(); marketingCache.push({id:nid, nombre:'Masivo '+seg, tipo:'whatsapp', estado:'activa', descripcion:msg, presupuesto:0, conversiones:0}); localStorage.setItem('megal_marketing',JSON.stringify(marketingCache)); cargarMarketing();
+}
+
+
+// FIX - Esta función faltaba y por eso rompía guardarProducto y el botón Cancelar
+function cerrarModalProducto(){
+  const m=document.getElementById('modalProducto');
+  if(m){
+    m.classList.add('hidden');
+    m.style.display='none';
+  }
+}
+
+function cerrarModalProveedor(){ const m=document.getElementById('modalProveedor'); if(m){ m.classList.add('hidden'); m.style.display='none'; } }
+function cerrarModalCliente(){ const m=document.getElementById('modalCliente'); if(m){ m.classList.add('hidden'); m.style.display='none'; } }
+function cerrarModalRepartidor(){ const m=document.getElementById('modalRepartidor'); if(m){ m.classList.add('hidden'); m.style.display='none'; } }
+// NO duplicar cerrarModalImportarClientes, cerrarModalFinanza, cerrarModalCamara acá - ya existen arriba en su módulo
+// NO duplicar DOMContentLoaded acá - ya existe uno en CLIENTES con guarda window._clientesInputInit
+
+
+// === CONCILIACION DE STOCK: SOLO WEB, SOLO LECTURA + REGISTRO DE CONTEO ===
+window.concStockCache = {deposito:[], camionetas:[], repartidores:[], filas:[]};
+window.abrirConciliacionStock = async function(){
+  const panel=document.getElementById('panelConciliacionStock');
+  if(!panel) return;
+  panel.classList.remove('hidden');
+  await cargarDatosConciliacionStock();
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+};
+window.cerrarConciliacionStock = function(){ document.getElementById('panelConciliacionStock')?.classList.add('hidden'); };
+window.cargarDatosConciliacionStock = async function(){
+  const resumen=document.getElementById('concResumen');
+  try{
+    const [rd,rc,rr]=await Promise.all([
+      fetch(API+'?table=deposito',{cache:'no-store'}),
+      fetch(API+'?table=stock_camioneta',{cache:'no-store'}),
+      fetch(API+'?table=repartidores',{cache:'no-store'})
+    ]);
+    const jd=await rd.json(), jc=await rc.json(), jr=await rr.json();
+    if(!rd.ok || jd.ok===false || !rc.ok || jc.ok===false || !rr.ok || jr.ok===false) throw new Error(jd.error||jc.error||jr.error||'No se pudo leer el stock');
+    window.concStockCache.deposito=jd.data||[];
+    window.concStockCache.camionetas=jc.data||[];
+    window.concStockCache.repartidores=jr.data||[];
+    const sel=document.getElementById('concUbicacion');
+    if(!sel) return;
+    const actual=sel.value;
+    const reps=[...new Set([...window.concStockCache.repartidores.map(x=>String(x.id||'').trim()),...window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim())].filter(Boolean))];
+    const nombres=new Map(window.concStockCache.repartidores.map(x=>[String(x.id||''),String(x.nombre||'').trim()]));
+    sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>{const nombre=nombres.get(x)||x;return '<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+nombre.replace(/[&<>"']/g,'')+'</option>';}).join('');
+    if([...sel.options].some(o=>o.value===actual)) sel.value=actual;
+    renderFilasConciliacionStock();
+    await cargarHistorialConciliacionStock();
+  }catch(e){ if(resumen) resumen.textContent='Error al cargar stock: '+e.message; console.error('conciliación',e); }
+};
+window.concSistemaPorUbicacion = function(ubicacion,pid){
+  const cache=window.concStockCache;
+  if(ubicacion==='local'){
+    const d=cache.deposito.find(x=>String(x.producto_id)===pid)||{};
+    if(pid==='43.5') return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,en_uso:Number(d.en_uso)||0,kilos:Number(d.kilos_en_uso ?? d.kilos_restantes)||0};
+    return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,cambio:Number(d.para_cambio)||0};
+  }
+  const rep=decodeURIComponent(String(ubicacion).replace('camioneta:',''));
+  const items=cache.camionetas.filter(x=>String(x.repartidor_id||'')===rep&&String(x.producto_id)===pid);
+  return items.reduce((a,x)=>({llenas:a.llenas+(Number(x.llenas)||0),vacias:a.vacias+(Number(x.vacias)||0),cambio:a.cambio+(Number(x.defectuosas)||0)}),{llenas:0,vacias:0,cambio:0});
+};
+window.renderFilasConciliacionStock = function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local';
+  const productos=ubicacion==='local'?['11','13','45']:['11','13','45'];
+  const estados=[['llenas','Llenas'],['vacias','Vacías'],['cambio','En cambio']];
+  const filas=[];
+  productos.forEach(pid=>{
+    const sys=concSistemaPorUbicacion(ubicacion,pid);
+    estados.forEach(([key,label])=>filas.push({producto_id:pid,estado:key,label,sistema:sys[key]||0,unidad:'envases'}));
+  });
+  if(ubicacion==='local'){
+    const sys=concSistemaPorUbicacion('local','43.5');
+    filas.push({producto_id:'43.5',estado:'llenas',label:'Tubos llenos',sistema:sys.llenas||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'vacias',label:'Tubos vacíos',sistema:sys.vacias||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'en_uso',label:'Tubos en uso',sistema:sys.en_uso||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'kilos',label:'Gas restante en tubo en uso (kg)',sistema:sys.kilos||0,unidad:'kg'});
+  }
+  window.concStockCache.filas=filas;
+  body.innerHTML=filas.map((f,i)=>{
+    const step=f.unidad==='kg'?'0.1':'1';
+    const value=f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema;
+    return '<tr><td>'+f.producto_id+' kg</td><td>'+f.label+'</td><td style="text-align:center;font-weight:bold">'+(f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema)+'</td><td><input type="number" min="0" step="'+step+'" value="'+value+'" data-conc-index="'+i+'" style="width:110px"></td><td id="concDiff'+i+'" style="text-align:center;font-weight:bold">0</td></tr>';
+  }).join('');
+  body.querySelectorAll('input[data-conc-index]').forEach(inp=>inp.addEventListener('input',()=>{
+    const i=Number(inp.dataset.concIndex), f=filas[i], val=Number(inp.value);
+    const valido=Number.isFinite(val)&&val>=0&&(f.unidad==='kg'||Number.isInteger(val));
+    const diff=valido?val-f.sistema:NaN;
+    const cell=document.getElementById('concDiff'+i);
+    if(cell){cell.textContent=Number.isFinite(diff)?(diff>0?'+'+(f.unidad==='kg'?diff.toFixed(1):diff):String(f.unidad==='kg'?diff.toFixed(1):diff)):'—';cell.style.color=diff===0?'#16a34a':diff>0?'#2563eb':'#dc2626';}
+    actualizarResumenConciliacionStock();
+  }));
+  actualizarResumenConciliacionStock();
+};
+window.actualizarResumenConciliacionStock = function(){
+  const body=document.getElementById('concTabla'), box=document.getElementById('concResumen');
+  if(!body||!box) return;
+  let conDif=0, faltan=0, sobran=0;
+  body.querySelectorAll('input[data-conc-index]').forEach((inp,i)=>{
+    const f=window.concStockCache.filas[i], n=Number(inp.value);
+    if(!Number.isFinite(n)||n<0||(f.unidad!=='kg'&&!Number.isInteger(n))){conDif++;return;}
+    const d=n-f.sistema;if(Math.abs(d)>0.0001)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
+  });
+  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan.toFixed(1)+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran.toFixed(1)+'</b>. Para 43,5 kg se controlan tubos llenos, vacíos, en uso y kilos restantes.';
+};
+window.guardarConciliacionStock = async function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local', responsable=document.getElementById('concResponsable')?.value.trim()||'';
+  const inputs=[...body.querySelectorAll('input[data-conc-index]')];
+  const filas=inputs.map(inp=>{
+    const f=window.concStockCache.filas[Number(inp.dataset.concIndex)], fisico=Number(inp.value);
+    return {...f,fisico,diferencia:fisico-f.sistema};
+  });
+  if(filas.some(f=>!Number.isFinite(f.fisico)||f.fisico<0||(f.unidad!=='kg'&&!Number.isInteger(f.fisico)))) return alert('Los envases deben ser números enteros y los kilos pueden tener un decimal. No se admiten valores negativos.');
+  const diferencias=filas.filter(f=>Math.abs(f.diferencia)>0.0001);
+  const detalle=diferencias.length?diferencias.map(f=>f.producto_id+'kg '+f.estado+': sistema '+f.sistema+', físico '+f.fisico+', diferencia '+(f.diferencia>0?'+':'')+f.diferencia).join(' | '):'Sin diferencias: conteo coincide con sistema.';
+  if(!confirm('¿Guardar el conteo físico de '+(ubicacion==='local'?'Depósito local':'camioneta')+'?\n\n'+detalle+'\n\nEsto guarda el control, pero NO modifica el stock.')) return;
+  const ref='CONC_'+Date.now(), rep=ubicacion==='local'?'':decodeURIComponent(ubicacion.replace('camioneta:',''));
+  try{
+    for(const f of filas){
+      const obs=JSON.stringify({ubicacion:ubicacion==='local'?'deposito':'camioneta',responsable,estado:f.estado,unidad:f.unidad,sistema:f.sistema,fisico:f.fisico,diferencia:f.diferencia,detalle});
+      const r=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ref+'_'+f.producto_id.replace('.','_')+'_'+f.estado,tipo_mov:f.unidad==='kg'?'conteo_fisico_kg':'conteo_fisico',producto_id:f.producto_id,repartidor_id:rep,llenas:f.estado==='llenas'?f.fisico:0,vacias:f.estado==='vacias'?f.fisico:0,defectuosas:f.estado==='cambio'?f.fisico:0,observaciones:obs,referencia_id:ref,fecha:new Date().toISOString()})});
+      const j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.error||'No se pudo guardar un renglón del conteo');
+    }
+    alert('Conteo guardado. Las existencias siguen sin cambios.');
+    await cargarHistorialConciliacionStock();
+  }catch(e){alert('Error guardando el conteo: '+e.message+'. Revisá el historial antes de repetir para evitar duplicados.');}
+};
+window.cargarHistorialConciliacionStock = async function(){
+  const cont=document.getElementById('concHistorial');if(!cont)return;
+  try{
+    const r=await fetch(API+'?table=movimientos_stock',{cache:'no-store'}),j=await r.json();
+    const items=(j.data||[]).filter(x=>x.tipo_mov==='conteo_fisico'||x.tipo_mov==='conteo_fisico_kg').slice(0,100);
+    if(!items.length){cont.innerHTML='<p style="color:#64748b;font-size:12px">Todavía no hay conteos guardados.</p>';return;}
+    const grupos={};items.forEach(x=>{const k=x.referencia_id||x.id;(grupos[k]??=[]).push(x);});
+    cont.innerHTML='<h4 style="margin-bottom:8px">Últimos conteos registrados</h4>'+Object.entries(grupos).slice(0,8).map(([k,arr])=>{
+      const d=new Date(arr[0].fecha||Date.now()), label=arr[0].repartidor_id?'Camioneta '+arr[0].repartidor_id:'Depósito local';
+      let dif=0;arr.forEach(x=>{try{if(Math.abs(Number(JSON.parse(x.observaciones||'{}').diferencia))>0.0001)dif++;}catch(e){}});
+      return '<div style="padding:8px;border:1px solid #d1d5db;border-radius:7px;margin:6px 0;font-size:12px"><b>'+label+'</b> · '+d.toLocaleString('es-UY')+' · '+dif+' diferencias · <span style="color:#64748b">'+k+'</span></div>';
+    }).join('');
+  }catch(e){cont.textContent='No se pudo cargar el historial.';}
+};
+// Compatibilidad con los nombres usados por los controles HTML existentes.
+window.renderFilasConciliacion = window.renderFilasConciliacionStock;
+window.cargarHistorialConciliacion = window.cargarHistorialConciliacionStock;
+window.actualizarResumenConciliacion = window.actualizarResumenConciliacionStock;
+window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
+
+</script>
+</body>
+</html>
+
+    
+
++(k*160)+'?')) return;
   const id='V_'+Date.now();
-  await fetch(API+'?table=ventas',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id, fecha:new Date().toISOString(), fecha_local:new Date().toLocaleString('es-UY'), hoy:new Date().toISOString().split('T')[0], tipo:'fraccionado', tipo_cliente:'consumidor_final', modo:'retira', canal:'mostrador', producto_id:`FRACC_${k}`, cantidad:1, precio_unitario:k*160, flete:0, total:k*160, cliente_nombre:'Fraccionado', pago:'contado', kilos:k})});
-  await ajustarStockAutomatico({tipoVenta:'fraccionado', kg:k, cantidad:1, prodId:`FRACC_${k}`});
-  cargarStock(); cargarTuboEnUso(); if(typeof cargarVentasHoy==='function') cargarVentasHoy(); alert(`✅ ${k}kg vendido`);
+  try{
+    const venta=await fetch(API+'?table=ventas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,fecha:new Date().toISOString(),fecha_local:new Date().toLocaleString('es-UY'),hoy:new Date().toISOString().split('T')[0],tipo:'fraccionado',tipo_venta:'fraccionado',tipo_cliente:'consumidor_final',modo:'retira',canal:'mostrador',producto_id:'FRACC_'+k,cantidad:1,precio_unitario:k*160,flete:0,total:k*160,cliente_nombre:'Fraccionado',pago:'contado',kilos:k})});
+    const resultado=await venta.json();
+    if(!venta.ok||!resultado.ok) throw new Error(resultado.error||'No se pudo registrar la venta.');
+    cargarStock(); cargarTuboEnUso(); if(typeof cargarVentasHoy==='function') cargarVentasHoy();
+    alert(resultado.duplicada?'Esta operación ya estaba registrada.':'Venta registrada: '+k+' kg. Restan '+Number(resultado.restante).toFixed(2)+' kg en el tubo.');
+  }catch(e){alert('No se registró la recarga: '+e.message);}
 };
 
 window.cambiarTubo43 = async function(){
