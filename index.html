@@ -901,7 +901,7 @@ function gpsLng(p){ return parseFloat(p.lng ?? p.longitude ?? 0) || 0; }
 function gpsVel(p){ return parseFloat(p.velocidad ?? p.speed ?? 0) || 0; }
 function gpsFecha(p){ return new Date(p.created_at || p.fecha_hora || p.timestamp || Date.now()); }
 
-// Devuelve la etiqueta del punto de referencia más cercano si está a 20 metros o menos.
+// Devuelve la etiqueta del punto de referencia más cercano si está a 2 metros o menos.
 async function cargarPuntosRefParaGps(){
   try{
     const r=await fetch('/api/postgres?table=puntos_ref',{cache:'no-store'});
@@ -920,7 +920,7 @@ function ubicacionObservacionGps(lat,lng,puntosRef=[]){
     const d=2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
     if(d<menor){menor=d;cercano=p;}
   });
-  if(cercano && menor<=20) return '📍 '+(cercano.nombre||cercano.etiqueta||cercano.id);
+  if(cercano && menor<=2) return '📍 '+(cercano.nombre||cercano.etiqueta||cercano.id);
   return '📍 '+Number(lat).toFixed(5)+', '+Number(lng).toFixed(5);
 }
 function asegurarLeaflet(cb){
