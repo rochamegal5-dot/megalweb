@@ -212,6 +212,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       <th style="padding:8px;border:1px solid #1f2937">ID</th>
       <th style="padding:8px;border:1px solid #1f2937">Nombre</th>
       <th style="padding:8px;border:1px solid #1f2937">Tipo</th>
+      <th style="padding:8px;border:1px solid #1f2937">Venta repartidor</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Compra</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Venta</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Ganancia</th>
@@ -227,8 +228,9 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <input type="hidden" id="prodId">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
       <div><label style="font-size:11px">ID / Código *</label><input type="text" id="prodCodigo" placeholder="Ej: 13, 11, 45, REGULADOR" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
-      <div><label style="font-size:11px">Tipo</label><select id="prodTipo" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"><option value="gas">GAS 11/13/45</option><option value="tubo">TUBO 43.5</option><option value="otro">OTROS / ACCESORIO</option></select></div>
+      <div><label style="font-size:11px">Tipo</label><select id="prodTipo" onchange="actualizarVentaRepartidorProducto()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"><option value="gas">GAS 11/13/45</option><option value="tubo">TUBO 43.5</option><option value="otro">OTROS / ACCESORIO</option></select></div>
     </div>
+    <div style="margin:10px 0;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:8px"><label style="display:flex;gap:8px;align-items:center;font-size:12px;font-weight:bold;color:#fff"><input type="checkbox" id="prodVentaRepartidor" style="width:18px;height:18px"> Habilitar venta por repartidor</label><p id="prodVentaRepartidorAyuda" style="font-size:10px;color:#cbd5e1;margin-top:5px">Solo productos habilitados aparecerán en la APK.</p></div>
     <div style="margin-bottom:10px"><label style="font-size:11px">Nombre</label><input type="text" id="prodNombre" placeholder="Ej: Garrafa 13kg Megal" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
     
     <div style="background:#0f172a;padding:12px;border-radius:8px;margin-bottom:10px;border:1px solid #334155">
@@ -1378,7 +1380,7 @@ async function cargarProductosCatalogo(){
 
 function renderProductosTabla(lista){
   const tbody=document.getElementById('tablaProductos'); if(!tbody) return;
-  if(!lista.length){ tbody.innerHTML='<tr><td colspan="8" style="padding:12px;color:#64748b;text-align:center">Sin productos</td></tr>'; return; }
+  if(!lista.length){ tbody.innerHTML='<tr><td colspan="9" style="padding:12px;color:#64748b;text-align:center">Sin productos</td></tr>'; return; }
   tbody.innerHTML=lista.map(p=>{
     const compra=parseFloat(p.precio_compra)||0;
     const venta=parseFloat(p.precio_venta)||0;
@@ -1389,7 +1391,8 @@ function renderProductosTabla(lista){
       <td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b></td>
       <td style="padding:8px;border:1px solid #1f2937">${p.nombre||'-'}<br><span style="font-size:10px;color:#64748b">Prov: ${p.proveedor_id||'-'} | Min: ${p.stock_minimo||2}</span></td>
       <td style="padding:8px;border:1px solid #1f2937"><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${p.tipo||'gas'}</span></td>
-      <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#94a3b8">$${compra}</td>
+      <td style="padding:8px;border:1px solid #1f2937;text-align:center">${p.tipo==='tubo'?'No':(p.venta_repartidor===false?'No':p.venta_repartidor===true?'Sí':(p.tipo||'gas')==='gas'?'Sí':'No')}</td>
+      <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#94a3b8">${compra}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e;font-weight:bold">$${venta}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:${gan>=0?'#22c55e':'#ef4444'};font-weight:bold">$${gan}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:center"><b style="color:${colorMargen}">${margen}%</b></td>
@@ -1416,11 +1419,21 @@ function calcularGananciaProd(){
   const mEl=document.getElementById('prodMargenTexto'); if(mEl){ mEl.textContent=margen.toFixed(1)+'%'; mEl.style.color=margen>=30?'#22c55e':margen>=15?'#f59e0b':'#ef4444'; }
 }
 
+function actualizarVentaRepartidorProducto(valorInicial){
+  const tipo=document.getElementById('prodTipo').value;
+  const chk=document.getElementById('prodVentaRepartidor');
+  const ayuda=document.getElementById('prodVentaRepartidorAyuda');
+  const esTubo=tipo==='tubo';
+  chk.disabled=esTubo;
+  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):tipo==='gas');
+  ayuda.textContent=esTubo?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':tipo==='otro'?'Los productos Otros quedan deshabilitados hasta configurar su stock de camioneta.':'Solo los productos habilitados aparecerán en la APK.';
+}
 function abrirModalProducto(){ 
   document.getElementById('prodId').value=''; 
   document.getElementById('prodCodigo').value=''; 
   document.getElementById('prodNombre').value=''; 
   document.getElementById('prodTipo').value='gas';
+  actualizarVentaRepartidorProducto(true);
   document.getElementById('prodCompra').value=''; 
   document.getElementById('prodVenta').value='';
   document.getElementById('prodProveedor').value='';
@@ -1436,6 +1449,7 @@ function editarProducto(id){
   document.getElementById('prodCodigo').value=p.id; 
   document.getElementById('prodNombre').value=p.nombre||''; 
   document.getElementById('prodTipo').value=p.tipo||'gas';
+  actualizarVentaRepartidorProducto(p.venta_repartidor !== undefined ? p.venta_repartidor : (p.tipo||'gas')==='gas');
   document.getElementById('prodCompra').value=p.precio_compra||0;
   document.getElementById('prodVenta').value=p.precio_venta||0;
   document.getElementById('prodProveedor').value=p.proveedor_id||'';
@@ -1452,6 +1466,7 @@ async function guardarProducto(){
   const precio_venta=parseFloat(document.getElementById('prodVenta').value)||0;
   const proveedor_id=document.getElementById('prodProveedor').value || null;
   const stock_minimo=parseInt(document.getElementById('prodStockMin').value)||2;
+  const venta_repartidor=document.getElementById('prodTipo').value==='tubo'?false:(document.getElementById('prodTipo').value==='gas' && document.getElementById('prodVentaRepartidor').checked);
   const prodIdExistente=document.getElementById('prodId').value.trim();
   if(!codigo) return alert('Código obligatorio');
   if(precio_venta<=0) return alert('Precio venta debe ser >0');
@@ -1459,7 +1474,7 @@ async function guardarProducto(){
   const esEdicion = prodIdExistente !== '';
   const metodo = esEdicion ? 'PUT' : 'POST';
   const url = esEdicion ? API+'?table=productos&id='+encodeURIComponent(codigo) : API+'?table=productos';
-  const resp = await fetch(url,{method:metodo, headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:codigo, nombre, tipo, precio_compra, precio_venta, precio:precio_venta, proveedor_id, stock_minimo})}); 
+  const resp = await fetch(url,{method:metodo, headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:codigo, nombre, tipo, venta_repartidor, precio_compra, precio_venta, precio:precio_venta, proveedor_id, stock_minimo})}); 
   if(!resp.ok){ alert('No se pudo guardar. Reintentá.'); return; }
 
   // 1. Cerrar modal
