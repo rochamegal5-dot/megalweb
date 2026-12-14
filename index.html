@@ -1221,6 +1221,15 @@ if(divHist){
       if(!todos.length){ document.getElementById('gpsHistResumen').innerHTML='Sin registros ese día para ese repartidor.'; return; }
       const coords=todos.map(p=>[gpsLat(p), gpsLng(p)]).filter(c=>c[0]&&c[1]);
       gpsRecorridoLine=L.polyline(coords,{color:'#0ea5e9',weight:4}).addTo(gpsMapaHist);
+      gpsParadasMarkers.forEach(m=>{try{gpsMapaHist.removeLayer(m)}catch(e){}}); gpsParadasMarkers=[];
+      const paradasHist=obsHist.filter(o=>o.tipo==='parada');
+      paradasHist.forEach(o=>{
+        if(!Number.isFinite(Number(o.lat))||!Number.isFinite(Number(o.lng))||(!Number(o.lat)&&!Number(o.lng))) return;
+        const lugar=ubicacionObservacionGps(o.lat,o.lng,puntosRefHist);
+        const mk=L.circleMarker([Number(o.lat),Number(o.lng)],{radius:8,color:'#92400e',weight:2,fillColor:'#f59e0b',fillOpacity:.95}).addTo(gpsMapaHist)
+          .bindPopup('<b>🛑 '+lugar+'</b><br>'+o.repartidor+'<br>'+o.texto+'<br>'+formatoHoraGps(o.inicio)+' a '+formatoHoraGps(o.fin));
+        gpsParadasMarkers.push(mk);
+      });
       gpsMapaHist.fitBounds(gpsRecorridoLine.getBounds());
       let km=0, vmax=0; for(let i=1;i<todos.length;i++){ const a=todos[i-1], b=todos[i]; const d=Math.sqrt(Math.pow((gpsLat(b)-gpsLat(a))*111,2)+Math.pow((gpsLng(b)-gpsLng(a))*111*Math.cos(gpsLat(a)*Math.PI/180),2)); km+=d; vmax=Math.max(vmax, gpsVel(b)); }
       document.getElementById('gpsHistResumen').innerHTML=`<b>Recorrido ${fecha}</b><br>📍 Puntos: ${todos.length} &nbsp; 🛣 Distancia aprox: ${km.toFixed(1)} km &nbsp; 🚀 Vel. máx: ${vmax.toFixed(0)} km/h<br>🕒 Primero: ${gpsFecha(todos[0]).toLocaleTimeString('es-UY')} - Último: ${gpsFecha(todos[todos.length-1]).toLocaleTimeString('es-UY')}`;
@@ -1228,7 +1237,7 @@ if(divHist){
     });
   }catch(e){ console.log('GPS hist error',e); }
 }
-let gpsPlayIdx=0, gpsPlayTimer=null;
+let gpsPlayIdx=0, gpsPlayTimer=null, gpsParadasMarkers=[];
 function reproducirRecorridoGps(){
   if(!gpsHistPuntos.length){ alert('Primero cargá un recorrido'); return; }
   if(gpsPlayTimer) clearInterval(gpsPlayTimer);
@@ -1255,6 +1264,10 @@ async function cargarInformeDiaGps(){
     // 👇 OBSERVACIONES ADENTRO DEL TRY, porque acá sí existe todos
     const puntosRefInforme = await cargarPuntosRefParaGps();
     const obs = generarObservacionesGps(todos);
+    const paradasInforme=obs.filter(o=>o.tipo==='parada');
+    html += `<h3 style="margin-top:16px;">🛑 Lugares donde se detuvo el repartidor</h3>`;
+    if(!paradasInforme.length) html += `<div>Sin detenciones prolongadas registradas.</div>`;
+    else html += paradasInforme.map(o => `<div style="border-left:4px solid #f59e0b;background:#fffbeb;color:#78350f;padding:8px 10px;margin-bottom:6px;border-radius:8px;"><b>${o.repartidor}</b> — ${ubicacionObservacionGps(o.lat,o.lng,puntosRefInforme)}<br>${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)}</small></div>`).join('');
     html += `<h3 style="margin-top:16px;">🔍 Observaciones del día</h3>`;
     if(!obs.length) html += `<div>✅ Sin observaciones: sin detenciones en 0 ni excesos de velocidad.</div>`;
     else html += obs.map(o => {
