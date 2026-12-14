@@ -2954,6 +2954,11 @@ window.cargarHistorialConciliacionStock = async function(){
     }).join('');
   }catch(e){cont.textContent='No se pudo cargar el historial.';}
 };
+// Compatibilidad con los nombres usados por los controles HTML existentes.
+window.renderFilasConciliacion = window.renderFilasConciliacionStock;
+window.cargarHistorialConciliacion = window.cargarHistorialConciliacionStock;
+window.actualizarResumenConciliacion = window.actualizarResumenConciliacionStock;
+window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
 
 </script>
 </body>
