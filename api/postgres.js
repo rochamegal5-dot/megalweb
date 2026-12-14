@@ -149,7 +149,7 @@ try {
             WITH estado AS (
               SELECT COALESCE(kilos_en_uso, kilos_restantes, 0) AS remanente
               FROM deposito
-              WHERE producto_id='43.5' AND COALESCE(llenas,0)>0 AND COALESCE(en_uso,0)>=1
+              WHERE producto_id='43.5' AND COALESCE(llenas,0)>0 AND COALESCE(en_uso,0)=1
               FOR UPDATE
             ),
             actualizado AS (
@@ -198,8 +198,14 @@ try {
           if (!Number.isFinite(kilos_restantes)) kilos_restantes = 0;
           if (pid === '43.5') {
             if (!tieneKilos) { kilos_en_uso = 0; kilos_restantes = 0; }
+            if (en_uso < 0 || en_uso > 1) {
+              return res.status(400).json({ok:false,error:'Solo puede existir un tubo de 43,5 kg en uso.'});
+            }
             if (kilos_en_uso < 0 || kilos_en_uso > 43.5 || kilos_restantes < 0 || kilos_restantes > 43.5) {
               return res.status(400).json({ok:false,error:'Los kilos del tubo 43,5 deben estar entre 0 y 43,5.'});
+            }
+            if (en_uso === 0 && (kilos_en_uso !== 0 || kilos_restantes !== 0)) {
+              return res.status(400).json({ok:false,error:'Si no hay tubo en uso, los kilos restantes deben ser 0.'});
             }
           }
           await sql`INSERT INTO deposito (producto_id, llenas, vacias, kilos_en_uso, kilos_restantes, para_cambio, en_uso) VALUES (${pid}, ${llenas}, ${vacias}, ${kilos_en_uso}, ${kilos_restantes}, ${para_cambio}, ${en_uso}) ON CONFLICT (producto_id) DO UPDATE SET llenas=${llenas}, vacias=${vacias}, kilos_en_uso=${kilos_en_uso}, kilos_restantes=${kilos_restantes}, para_cambio=${para_cambio}, en_uso=${en_uso}`;
