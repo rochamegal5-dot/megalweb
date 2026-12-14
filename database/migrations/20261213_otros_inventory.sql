@@ -54,6 +54,42 @@ ON CONFLICT (producto_id) DO NOTHING;
 
 -- Registra una venta de Otros y descuenta stock en una única transacción SQL.
 -- La llamada es idempotente por ventas.id: reintentar no vuelve a descontar.
+-- Asegurar las columnas utilizadas por la operación atómica sin alterar datos existentes.
+ALTER TABLE ventas
+  ADD COLUMN IF NOT EXISTS fecha_hora TIMESTAMP DEFAULT NOW(),
+  ADD COLUMN IF NOT EXISTS fecha_local TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS hoy TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS canal TEXT DEFAULT 'mostrador',
+  ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT 'solo_gas',
+  ADD COLUMN IF NOT EXISTS tipo_venta TEXT DEFAULT 'mostrador',
+  ADD COLUMN IF NOT EXISTS producto_id TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS cliente_nombre TEXT DEFAULT 'Cliente',
+  ADD COLUMN IF NOT EXISTS cantidad INTEGER DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS total DOUBLE PRECISION DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS flete DOUBLE PRECISION DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS pago TEXT DEFAULT 'contado',
+  ADD COLUMN IF NOT EXISTS tipo_cliente TEXT DEFAULT 'consumidor_final',
+  ADD COLUMN IF NOT EXISTS modo TEXT DEFAULT 'mostrador',
+  ADD COLUMN IF NOT EXISTS repartidor_id TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS kilos DOUBLE PRECISION DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS origen TEXT DEFAULT 'mostrador',
+  ADD COLUMN IF NOT EXISTS cliente_id TEXT DEFAULT '',
+  ADD COLUMN IF NOT EXISTS cantidad_llenas INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS cantidad_vacias INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS cantidad_defectuosas INTEGER DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS metodo_pago TEXT DEFAULT 'efectivo',
+  ADD COLUMN IF NOT EXISTS estado TEXT DEFAULT 'Cobrado';
+
+CREATE TABLE IF NOT EXISTS finanzas (
+  id BIGSERIAL PRIMARY KEY,
+  fecha DATE DEFAULT CURRENT_DATE,
+  tipo TEXT,
+  categoria TEXT,
+  descripcion TEXT,
+  monto DOUBLE PRECISION DEFAULT 0,
+  metodo_pago TEXT DEFAULT 'contado'
+);
+
 CREATE OR REPLACE FUNCTION registrar_venta_otro(
   p_id TEXT,
   p_fecha TIMESTAMP,
@@ -68,7 +104,7 @@ CREATE OR REPLACE FUNCTION registrar_venta_otro(
   p_estado TEXT
 ) RETURNS JSONB
 LANGUAGE plpgsql
-AS $
+AS $$
 DECLARE
   v_stock INTEGER;
 BEGIN
@@ -130,6 +166,6 @@ BEGIN
     'ok', true, 'duplicate', false, 'stock_restante', v_stock - p_cantidad
   );
 END;
-$;
+$$;
 
 COMMIT;
