@@ -220,11 +220,10 @@ try {
         const pidU = pidRaw.toUpperCase();
         const esFracc = pidU.includes('FRACC') || pidU === 'FRACCIONADO' || body.accion === 'venta_fraccionada';
         const esApp = body.origen === 'app' || body.canal === 'app';
-        let kilosVend = parseFloat(body.kilos);
-        if (isNaN(kilosVend) || kilosVend === 0) {
+        let kilosVend = Number(body.kilos);
+        if (!Number.isFinite(kilosVend) || kilosVend === 0) {
           const m = pidU.match(/([\d]+(?:\.[\d]+)?)/);
-          kilosVend = (esFracc && m) ? parseFloat(m[0]) : 0;
-          if (esFracc && (!kilosVend || kilosVend > 10)) kilosVend = 1;
+          kilosVend = (esFracc && m) ? parseFloat(m[1]) : NaN;
         }
         const fechaParaGuardar = body.fecha || body.fecha_hora || new Date().toISOString();
         const fechaLocalParaGuardar = body.fecha_local || '';
