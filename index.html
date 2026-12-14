@@ -391,7 +391,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
 <div id="modalIngresoRemito" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000000aa;z-index:9999;display:flex;align-items:center;justify-content:center">
   <div class="card" style="width:90%;max-width:560px;max-height:90vh;overflow:auto">
     <h3>🧾 Ingreso Gas por Remito - Lógica Real</h3>
-    <div style="background:#0f172a;padding:8px;border-radius:6px;font-size:11px;color:#94a3b8;margin-top:12px">Trae Llenas = Vacías que lleva + Para Cambio que lleva + Envases Nuevos</div>
+    <div style="background:#0f172a;padding:8px;border-radius:6px;font-size:11px;color:#94a3b8;margin-top:12px">Recargas recibidas = vacías devueltas + garrafas en cambio devueltas. Las compras nuevas se registran aparte.</div>
     <div style="display:grid;gap:12px;margin-top:12px">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Proveedor</label><select id="ingRemitoProv" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></select></div>
@@ -1907,6 +1907,9 @@ async function guardarIngresoInicial(){
   cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert(`✅ Balance ${pid}: ${llenas} llenas + ${vacias} vacías + ${para_cambio} p/cambio`);
 }
 function abrirModalIngresoRemito(){
+  ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
+  const numero=document.getElementById('ingRemitoNum'); if(numero) numero.value='';
+  calcularBalanceRemito();
   fetch(API+'?table=proveedores',{cache:'no-store'}).then(r=>r.json()).then(j=>{
     const sel=document.getElementById('ingRemitoProv');
     if(sel) sel.innerHTML = (j.data||[]).map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('') || '<option value="prov_default">Proveedor General</option>';
