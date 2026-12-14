@@ -199,26 +199,62 @@ try {
         const hoyParaGuardar = body.hoy || fechaParaGuardar.split('T')[0];
         const canalParaGuardar = body.canal || body.origen || body.modo || 'mostrador';
         const tipoParaGuardar = body.tipo || body.tipo_venta || 'solo_gas';
-        const cantParaGuardar = parseInt(body.cantidad_llenas ?? body.cantidad) || 1;
+        const cantParaGuardar = Math.max(1, parseInt(body.cantidad_llenas ?? body.cantidad) || 1);
         const pagoParaGuardar = body.metodo_pago || body.pago || 'contado';
         const clienteNombreParaGuardar = body.cliente_nombre || body.cliente || 'Cliente';
-        await sql`INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${parseFloat(body.total) || 0}, ${parseFloat(body.flete) || 0}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'mostrador'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${parseInt(body.cantidad_llenas ?? body.cantidad) || 1}, ${parseInt(body.cantidad_vacias) || 0}, ${parseInt(body.cantidad_defectuosas) || 0}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO UPDATE SET total=${parseFloat(body.total)||0}, estado=${body.estado||'Cobrado'}, metodo_pago=${pagoParaGuardar}, pago=${pagoParaGuardar}`;
+        const esStockCilindro = !esApp && !esFracc && ['11','13','45'].includes(pidRaw);
+        let cantLlenasRegistro = parseInt(body.cantidad_llenas ?? body.cantidad) || 1;
+        let cantVaciasRegistro = parseInt(body.cantidad_vacias) || 0;
+        let cantCambioRegistro = parseInt(body.cantidad_defectuosas) || 0;
+        let totalRegistro = parseFloat(body.total) || 0;
+        let fleteRegistro = parseFloat(body.flete) || 0;
+
+        // La venta de mostrador mueve stock según lo que físicamente recibe el cliente.
+        // La APK ya mueve stock_camioneta y no debe volver a descontar el depósito.
+        if (esStockCilindro) {
+          const existente = await sql`SELECT id FROM ventas WHERE id=${vid}`;
+          if (existente.rows.length) return res.status(200).json({ ok: true, id: vid, duplicada: true });
+          let actualizado;
+          if (tipoParaGuardar === 'solo_gas') {
+            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar}, vacias=COALESCE(vacias,0)+${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
+            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = cantParaGuardar; cantCambioRegistro = 0;
+          } else if (tipoParaGuardar === 'garrafa_completa') {
+            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
+            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = 0; cantCambioRegistro = 0;
+          } else if (tipoParaGuardar === 'solo_envase_vacio') {
+            actualizado = await sql`UPDATE deposito SET vacias=COALESCE(vacias,0)-${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(vacias,0)>=${cantParaGuardar} RETURNING producto_id`;
+            cantLlenasRegistro = 0; cantVaciasRegistro = 0; cantCambioRegistro = 0;
+          } else if (tipoParaGuardar === 'cambio_falla') {
+            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar}, para_cambio=COALESCE(para_cambio,0)+${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
+            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = 0; cantCambioRegistro = cantParaGuardar;
+            totalRegistro = 0; fleteRegistro = 0;
+          } else {
+            return res.status(400).json({ ok: false, error: 'Tipo de operación de stock no reconocido.' });
+          }
+          if (!actualizado.rows.length) return res.status(409).json({ ok: false, error: 'Stock insuficiente o producto sin registro en depósito.' });
+        }
+
+        await sql`INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${totalRegistro}, ${fleteRegistro}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'retira'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${cantLlenasRegistro}, ${cantVaciasRegistro}, ${cantCambioRegistro}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO UPDATE SET total=${totalRegistro}, estado=${body.estado||'Cobrado'}, metodo_pago=${pagoParaGuardar}, pago=${pagoParaGuardar}`;
+
         let restante = null;
         if (esFracc) {
           const dep = await sql`SELECT kilos_en_uso FROM deposito WHERE producto_id='43.5'`;
           let actual = parseFloat(dep.rows[0]?.kilos_en_uso);
           if (isNaN(actual)) actual = 43.5;
-          restante = Math.max(0, actual - kilosVend);
+          if (actual < kilosVend) return res.status(409).json({ ok: false, error: 'Gas fraccionado insuficiente.' });
+          restante = actual - kilosVend;
           await sql`UPDATE deposito SET kilos_en_uso=${restante}, kilos_restantes=${restante} WHERE producto_id='43.5'`;
-        } else if (!esApp && pidRaw && pidRaw !== '43.5') {
-          const dep = await sql`SELECT * FROM deposito WHERE producto_id=${pidRaw}`;
-          if (dep.rows[0]) {
-            const nl = Math.max(0, (dep.rows[0].llenas || 0) - cantParaGuardar);
-            const nv = (dep.rows[0].vacias || 0) + cantParaGuardar;
-            await sql`UPDATE deposito SET llenas=${nl}, vacias=${nv} WHERE producto_id=${pidRaw}`;
-          }
         }
-        try { await sql`INSERT INTO finanzas (fecha, tipo, categoria, descripcion, monto, metodo_pago) VALUES (CURRENT_DATE,'ingreso','Venta',${'Venta ' + pidRaw},${parseFloat(body.total) || 0},${pagoParaGuardar})`; } catch (e) {}
+
+        if (esStockCilindro) {
+          const movLlenas = tipoParaGuardar === 'solo_envase_vacio' ? 0 : -cantParaGuardar;
+          const movVacias = tipoParaGuardar === 'solo_gas' ? cantParaGuardar : (tipoParaGuardar === 'solo_envase_vacio' ? -cantParaGuardar : 0);
+          const movCambio = tipoParaGuardar === 'cambio_falla' ? cantParaGuardar : 0;
+          await sql`INSERT INTO movimientos_stock (id, tipo_mov, producto_id, repartidor_id, llenas, vacias, defectuosas, observaciones, referencia_id, fecha) VALUES (${'MOV_'+vid}, 'venta_local', ${pidRaw}, '', ${movLlenas}, ${movVacias}, ${movCambio}, ${'Operación local: '+tipoParaGuardar}, ${vid}, ${fechaParaGuardar}) ON CONFLICT (id) DO NOTHING`;
+        }
+        if (totalRegistro !== 0) {
+          try { await sql`INSERT INTO finanzas (fecha, tipo, categoria, descripcion, monto, metodo_pago) VALUES (CURRENT_DATE,'ingreso','Venta',${'Venta ' + pidRaw},${totalRegistro},${pagoParaGuardar})`; } catch (e) {}
+        }
         return res.status(200).json({ ok: true, id: vid, fracc: esFracc, kilos: kilosVend, restante });
       }
 
