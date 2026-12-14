@@ -900,6 +900,29 @@ function gpsLat(p){ return parseFloat(p.lat ?? p.latitude ?? 0) || 0; }
 function gpsLng(p){ return parseFloat(p.lng ?? p.longitude ?? 0) || 0; }
 function gpsVel(p){ return parseFloat(p.velocidad ?? p.speed ?? 0) || 0; }
 function gpsFecha(p){ return new Date(p.created_at || p.fecha_hora || p.timestamp || Date.now()); }
+
+// Devuelve la etiqueta del punto de referencia más cercano si está a 20 metros o menos.
+async function cargarPuntosRefParaGps(){
+  try{
+    const r=await fetch('/api/postgres?table=puntos_ref',{cache:'no-store'});
+    const j=await r.json();
+    return Array.isArray(j.data)?j.data:[];
+  }catch(e){ console.warn('No se pudieron cargar puntos de referencia GPS',e); return []; }
+}
+function ubicacionObservacionGps(lat,lng,puntosRef=[]){
+  const R=6371000, rad=v=>v*Math.PI/180;
+  let cercano=null, menor=Infinity;
+  (puntosRef||[]).forEach(p=>{
+    const plat=parseFloat(p.lat ?? p.latitud), plng=parseFloat(p.lng ?? p.longitud);
+    if(!Number.isFinite(plat)||!Number.isFinite(plng)) return;
+    const dLat=rad(plat-lat), dLng=rad(plng-lng);
+    const a=Math.sin(dLat/2)**2+Math.cos(rad(lat))*Math.cos(rad(plat))*Math.sin(dLng/2)**2;
+    const d=2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    if(d<menor){menor=d;cercano=p;}
+  });
+  if(cercano && menor<=20) return '📍 '+(cercano.nombre||cercano.etiqueta||cercano.id);
+  return '📍 '+Number(lat).toFixed(5)+', '+Number(lng).toFixed(5);
+}
 function asegurarLeaflet(cb){
   if(window.L){ cb(); return; }
   const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(l);
@@ -1177,6 +1200,7 @@ async function cargarGpsHistorico(){
     gpsHistPuntos=todos;
 
 // 👇 OBSERVACIONES - acá sí existe todos
+const puntosRefHist = await cargarPuntosRefParaGps();
 const obsHist = generarObservacionesGps(todos);
 const divHist = document.getElementById('gpsObsHist');
 const totalParadas = obsHist.filter(o => o.tipo === 'parada').length;
@@ -1186,7 +1210,7 @@ if(divHist){
   else divHist.innerHTML = `<div style="margin-bottom:10px;"><b>🛑 ${totalParadas} detenciones en 0 | ⚠️ ${totalExcesos} excesos de velocidad</b></div>` + obsHist.map(o => {
     const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
     const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | ${ubicacionObservacionGps(o.lat,o.lng,puntosRefHist)}</small></div>`;
   }).join('');
 }
 
@@ -1229,13 +1253,14 @@ async function cargarInformeDiaGps(){
     }
 
     // 👇 OBSERVACIONES ADENTRO DEL TRY, porque acá sí existe todos
+    const puntosRefInforme = await cargarPuntosRefParaGps();
     const obs = generarObservacionesGps(todos);
     html += `<h3 style="margin-top:16px;">🔍 Observaciones del día</h3>`;
     if(!obs.length) html += `<div>✅ Sin observaciones: sin detenciones en 0 ni excesos de velocidad.</div>`;
     else html += obs.map(o => {
       const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
       const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | ${ubicacionObservacionGps(o.lat,o.lng,puntosRefInforme)}</small></div>`;
     }).join('');
 
     // 👇 TAMBIÉN actualiza el div separado si lo tenés en el HTML
