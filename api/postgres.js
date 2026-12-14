@@ -337,10 +337,10 @@ try {
         }
         if (body.accion === 'balance_inicial' || body.producto_id) {
           const pid = String(body.producto_id || '');
-          const llenas = parseInt(body.llenas) || 0;
-          const vacias = parseInt(body.vacias) || 0;
-          const para_cambio = parseInt(body.para_cambio) || 0;
-          const en_uso = parseInt(body.en_uso) || 0;
+          const llenas = body.llenas === undefined ? 0 : Number(body.llenas);
+          const vacias = body.vacias === undefined ? 0 : Number(body.vacias);
+          const para_cambio = body.para_cambio === undefined ? 0 : Number(body.para_cambio);
+          const en_uso = body.en_uso === undefined ? 0 : Number(body.en_uso);
           const tieneKilos = body.kilos_en_uso !== undefined || body.kilos_restantes !== undefined;
           let kilos_en_uso = Number(body.kilos_en_uso ?? body.kilos_restantes ?? 0);
           let kilos_restantes = Number(body.kilos_restantes ?? body.kilos_en_uso ?? 0);
@@ -427,9 +427,10 @@ try {
         const hoyParaGuardar = body.hoy || fechaParaGuardar.split('T')[0];
         const canalParaGuardar = body.canal || body.origen || body.modo || 'mostrador';
         const tipoParaGuardar = body.tipo || body.tipo_venta || 'solo_gas';
-        const cantParaGuardar = Math.max(1, parseInt(body.cantidad_llenas ?? body.cantidad) || 1);
+        const cantParaGuardar = body.cantidad_llenas !== undefined || body.cantidad !== undefined ? Number(body.cantidad_llenas ?? body.cantidad) : 1;
         const pagoParaGuardar = body.metodo_pago || body.pago || 'contado';
         const clienteNombreParaGuardar = body.cliente_nombre || body.cliente || 'Cliente';
+        if(!Number.isInteger(cantParaGuardar)||cantParaGuardar<1) return res.status(400).json({ok:false,error:'La cantidad de la venta debe ser un entero mayor que cero.'});
         const esStockCilindro = !esApp && !esFracc && ['11','13','45'].includes(pidRaw);
         if (!esApp && tipoParaGuardar === 'cambio_falla' && !['11','13','45'].includes(pidRaw)) return res.status(400).json({ ok: false, error: 'El cambio por falla solo admite garrafas de 11, 13 o tubos de 45 kg.' });
         let cantLlenasRegistro = parseInt(body.cantidad_llenas ?? body.cantidad) || 1;
