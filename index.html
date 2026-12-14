@@ -2142,7 +2142,9 @@ window.cargarProductosParaVentas = async function(){
     const opt = this.selectedOptions[0];
     const precio = opt?.dataset?.precio || 0;
     const inp = document.getElementById('vmPrecio');
-    if(inp){ inp.value = precio; calcularTotalMostrador(); }
+    if(inp){ inp.value = precio; }
+    if(typeof actualizarOperacionMostrador==='function') actualizarOperacionMostrador();
+    else calcularTotalMostrador();
   };
   console.log('OK productos desde Productos', lista.length);
 };
