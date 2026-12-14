@@ -334,6 +334,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <button onclick="abrirModalIngresoInicial()" style="background:#22c55e;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">📥 Ingreso Inicial</button>
     <button onclick="abrirModalIngresoRemito()" style="background:#0ea5e9;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">🧾 Ingreso Remito</button>
     <button onclick="cargarStock()" style="background:#1f2937;color:#94a3b8;padding:10px 16px;border:none;border-radius:8px">🔄 Actualizar</button>
+    <button onclick="abrirConciliacionStock()" style="background:#7c3aed;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">🧮 Conciliar stock</button>
     <div style="margin-left:auto;display:flex;gap:8px">
       <button id="btnStockGas" onclick="cambiarTabStock('gas')" style="background:#0ea5e9;color:white;padding:8px 14px;border:none;border-radius:8px;font-weight:bold">🔥 Stock local: 11/13/45 + 43.5</button>
       <button id="btnStockTubo" onclick="cambiarTabStock('tubo')" style="background:#1f2937;color:#94a3b8;padding:8px 14px;border:none;border-radius:8px">🧪 Tubo 43.5 En Uso (LOCAL)</button>
@@ -371,16 +372,50 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   </table>
 </div>
  
+<!-- CONCILIACION FISICA WEB - NO MODIFICA EXISTENCIAS -->
+<div id="panelConciliacionStock" class="card hidden" style="margin-top:16px;border:2px solid #7c3aed">
+  <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+    <div><h3>🧮 Conciliación física de stock</h3><p style="font-size:12px;color:#64748b;margin-top:4px">Compará el sistema con el conteo real. Guardar el conteo NO modifica el inventario.</p></div>
+    <button onclick="cerrarConciliacionStock()" style="background:#374151;color:white;border:0;border-radius:6px;padding:8px 12px">Cerrar</button>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
+    <div style="min-width:220px;flex:1"><label>Ubicación a contar</label><select id="concUbicacion" onchange="renderFilasConciliacion()" style="width:100%;margin-top:4px"></select></div>
+    <div style="min-width:220px;flex:1"><label>Responsable / observación (opcional)</label><input id="concResponsable" placeholder="Quién realizó el conteo" style="width:100%;margin-top:4px"></div>
+  </div>
+  <div id="concResumen" style="padding:10px;background:#f3f4f6;border-radius:8px;margin-bottom:10px;font-size:13px">Cargando existencias...</div>
+  <div style="overflow-x:auto">
+    <table style="min-width:650px">
+      <thead><tr><th>Producto</th><th>Estado</th><th>Sistema</th><th>Conteo físico</th><th>Diferencia</th></tr></thead>
+      <tbody id="concTabla"></tbody>
+    </table>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+    <button onclick="renderFilasConciliacion()" style="background:#475569;color:white;border:0;border-radius:7px;padding:10px 14px">Reiniciar conteo</button>
+    <button onclick="guardarConciliacionStock()" style="background:#7c3aed;color:white;border:0;border-radius:7px;padding:10px 14px;font-weight:bold">Guardar conteo y diferencias</button>
+  </div>
+  <div id="concHistorial" style="margin-top:16px"></div>
+</div>
+
+
 <!-- MODAL INGRESO INICIAL -->
 <div id="modalIngresoInicial" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000000aa;z-index:9999;display:flex;align-items:center;justify-content:center">
   <div class="card" style="width:90%;max-width:500px">
     <h3>📥 Ingreso Inicial / Balance</h3>
     <div style="display:grid;gap:12px;margin-top:16px">
-      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre</option></select></div>
+      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" onchange="mostrarCamposBalance43()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre (solo local)</option></select></div>
+
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Llenas</label><input type="number" id="ingInicialLlenas" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         <div><label style="font-size:11px">Vacías</label><input type="number" id="ingInicialVacias" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         <div><label style="font-size:11px">Para Cambio</label><input type="number" id="ingInicialCambio" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+      </div>
+      <div id="camposBalance43" class="hidden" style="background:#1e293b;padding:12px;border:1px solid #f59e0b;border-radius:8px;display:none">
+        <b style="font-size:12px;color:#f59e0b">Control exclusivo del tubo de 43,5 kg</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+          <div><label style="font-size:11px">Tubos en uso (máximo 1)</label><input type="number" id="ingInicialEnUso" value="0" min="0" max="1" step="1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+          <div><label style="font-size:11px">Kilos restantes en el tubo en uso</label><input type="number" id="ingInicialKilos" value="0" min="0" max="43.5" step="0.1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+        </div>
+        <small style="color:#cbd5e1">Si no hay tubo en uso, indicá 0 y 0 kg. No se inventa gas disponible.</small>
       </div>
       <div style="display:flex;gap:8px"><button onclick="guardarIngresoInicial()" style="flex:1;background:#22c55e;color:white;padding:10px;border:none;border-radius:8px;font-weight:bold">Guardar</button><button onclick="cerrarModalIngresoInicial()" style="flex:1;background:#1f2937;color:#94a3b8;padding:10px;border:none;border-radius:8px">Cancelar</button></div>
     </div>
@@ -391,7 +426,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
 <div id="modalIngresoRemito" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000000aa;z-index:9999;display:flex;align-items:center;justify-content:center">
   <div class="card" style="width:90%;max-width:560px;max-height:90vh;overflow:auto">
     <h3>🧾 Ingreso Gas por Remito - Lógica Real</h3>
-    <div style="background:#0f172a;padding:8px;border-radius:6px;font-size:11px;color:#94a3b8;margin-top:12px">Trae Llenas = Vacías que lleva + Para Cambio que lleva + Envases Nuevos</div>
+    <div style="background:#0f172a;padding:8px;border-radius:6px;font-size:11px;color:#94a3b8;margin-top:12px">Recargas recibidas = vacías devueltas + garrafas en cambio devueltas. Las compras nuevas se registran aparte.</div>
     <div style="display:grid;gap:12px;margin-top:12px">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Proveedor</label><select id="ingRemitoProv" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></select></div>
@@ -401,13 +436,13 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       <div style="background:#1e293b;padding:12px;border-radius:8px;border:1px solid #334155">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div><label style="font-size:11px;color:#22c55e;font-weight:bold">🟢 Trae LLENAS</label><input type="number" id="ingRemitoTraeLlenas" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #22c55e;border-radius:6px;color:white"></div>
-          <div><label style="font-size:11px;color:#f59e0b;font-weight:bold">🟡 NUEVOS comprados</label><input type="number" id="ingRemitoNuevos" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #f59e0b;border-radius:6px;color:white"></div>
+          <div><label style="font-size:11px;color:#f59e0b;font-weight:bold">🟡 Compra completa (envase + carga)</label><input type="number" id="ingRemitoNuevos" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #f59e0b;border-radius:6px;color:white"></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px">
           <div><label style="font-size:11px">⚪ Lleva VACÍAS</label><input type="number" id="ingRemitoLlevaVacias" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
           <div><label style="font-size:11px;color:#ef4444">🔴 Lleva PARA CAMBIO</label><input type="number" id="ingRemitoLlevaCambio" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #ef4444;border-radius:6px;color:white"></div>
         </div>
-        <div id="balanceRemitoInfo" style="margin-top:12px;padding:8px;border-radius:6px;background:#0f172a;text-align:center;font-size:12px;color:#94a3b8"></div>
+        <div style="margin-top:12px"><label style="font-size:11px;color:#38bdf8;font-weight:bold">🔵 Compra de envases vacíos</label><input type="number" id="ingRemitoVaciosNuevos" value="0" min="0" oninput="calcularBalanceRemito()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #38bdf8;border-radius:6px;color:white"></div><div id="balanceRemitoInfo" style="margin-top:12px;padding:8px;border-radius:6px;background:#0f172a;text-align:center;font-size:12px;color:#94a3b8"></div>
       </div>
       <div style="display:flex;gap:8px"><button onclick="guardarIngresoRemito()" style="flex:1;background:#0ea5e9;color:white;padding:10px;border:none;border-radius:8px;font-weight:bold">Guardar Remito</button><button onclick="cerrarModalIngresoRemito()" style="flex:1;background:#1f2937;color:#94a3b8;padding:10px;border:none;border-radius:8px">Cancelar</button></div>
     </div>
@@ -446,10 +481,11 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       </div>
       <div><label style="font-size:11px">Producto</label><select id="vmProducto" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></select></div>
       <div><label style="font-size:11px">Tipo Operación</label>
-        <select id="ventaTipoOperacion" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white">
-          <option value="solo_gas">Solo Gas (trae envase)</option>
-          <option value="garrafa_completa">Garrafa Completa (gas+envase)</option>
+        <select id="ventaTipoOperacion" onchange="actualizarOperacionMostrador()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white">
+          <option value="solo_gas">Solo Gas (intercambio)</option>
+          <option value="garrafa_completa">Garrafa Completa (gas + envase)</option>
           <option value="solo_envase_vacio">Solo Envase Vacío</option>
+          <option value="cambio_falla">Cambio por falla (sin costo)</option>
         </select>
       </div>
       <div><label style="font-size:11px">Cantidad</label><input type="number" id="vmCant" value="1" min="1" oninput="calcularTotalMostrador()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
@@ -1749,7 +1785,7 @@ window.cargarStock = async function(){
     }
     if(tablaGas){
       tablaGas.innerHTML = gases.map(d=>{
-        const llenas=parseInt(d.llenas)||0, vacias=parseInt(d.vacias)||0, cambio=parseInt(d.para_cambio)||0, total=llenas+vacias+cambio;
+        const llenas=parseInt(d.llenas)||0, vacias=parseInt(d.vacias)||0, cambio=parseInt(d.para_cambio)||0, enUso=parseInt(d.en_uso)||0, es43=String(d.producto_id).includes('43'), total=llenas+vacias+cambio+(es43?enUso:0);
         return `<tr><td style="padding:10px;border:1px solid #1f2937;font-weight:bold">${d.producto_id}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;color:#22c55e;font-weight:900">${llenas}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center">${vacias}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;color:#ef4444">${cambio}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;font-weight:900">${total}</td><td style="padding:10px;border:1px solid #1f2937"><button onclick="abrirModalIngresoInicial('${d.producto_id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
       }).join('');
     }
@@ -1782,21 +1818,25 @@ window.cargarTuboEnUso = async function(){
     const r = await fetch(API+'?table=deposito',{cache:'no-store'});
     const j = await r.json();
     const dep = j.data || [];
-    let tubo = dep.find(d=> String(d.producto_id)==='43.5');
+    const tubo = dep.find(d=> String(d.producto_id)==='43.5');
     if(!tubo){
-      // Si no existe, crearlo
-      await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:'43.5', kilos_en_uso:43.5, accion:'balance_inicial'})});
-      tubo = {producto_id:'43.5', kilos_en_uso:43.5};
+      tuboDiv.innerHTML = '<div style="padding:24px;color:#f59e0b">No hay balance inicial de tubos de 43,5 kg. Registrá primero las unidades reales en Stock local.</div>';
+      return;
     }
-    const kilosRest = parseFloat(tubo.kilos_en_uso ?? tubo.kilos_restantes ?? 43.5);
-    const usado = Math.max(0, 43.5 - kilosRest);
-    const porc = Math.max(0, Math.min(100, (kilosRest/43.5*100))).toFixed(1);
-    const puedeCambiar = kilosRest <= 6;
+    const kilosRest = Math.max(0,Number(tubo.kilos_en_uso ?? tubo.kilos_restantes)||0);
+    const llenas = Math.max(0,parseInt(tubo.llenas)||0), vacias = Math.max(0,parseInt(tubo.vacias)||0), enUso = Math.max(0,parseInt(tubo.en_uso)||0);
+    const usado = Math.max(0,43.5-kilosRest);
+    const porc = Math.max(0,Math.min(100,(kilosRest/43.5*100))).toFixed(1);
+    const puedeCambiar = kilosRest <= 6.5 && llenas > 0 && enUso === 1;
     const casiVacio = kilosRest <= 2;
     tuboDiv.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h3>🧪 Tubo 43.5kg En Uso - Solo lectura</h3>
-        <button onclick="resetTubo43()" style="background:#334155;color:white;padding:6px 12px;border:none;border-radius:6px;font-size:11px">🔄 Reset a 43.5kg</button>
+        <h3>🧪 Tubos 43,5 kg — control exclusivo del local</h3>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;text-align:center">
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#22c55e">${llenas}</b><div style="font-size:10px;color:#94a3b8">LLENOS</div></div>
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#94a3b8">${vacias}</b><div style="font-size:10px;color:#94a3b8">VACÍOS</div></div>
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#0ea5e9">${enUso}</b><div style="font-size:10px;color:#94a3b8">EN USO</div></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
         <div style="background:#22c55e15;padding:20px;border-radius:12px;text-align:center;border:2px solid #22c55e30">
@@ -1816,23 +1856,14 @@ window.cargarTuboEnUso = async function(){
           <div style="position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:white;font-weight:900">${kilosRest.toFixed(1)}kg / 43.5kg</div>
         </div>
       </div>
-      ${puedeCambiar ? `<div style="margin-top:16px;background:${casiVacio?'#ef444420':'#f59e0b20'};padding:12px;border-radius:10px;text-align:center"><div style="color:${casiVacio?'#ef4444':'#f59e0b'};font-weight:bold">${casiVacio?'🔴 TUBO VACÍO':'🟡 FALTAN '+kilosRest.toFixed(1)+'kg'}</div><button onclick="cambiarTubo43()" style="margin-top:8px;background:${casiVacio?'#ef4444':'#f59e0b'};color:white;padding:10px 20px;border:none;border-radius:8px;font-weight:900;width:100%">🔄 CAMBIAR TUBO</button></div>` : `<div style="margin-top:12px;text-align:center;color:#64748b;font-size:11px">Faltan ${(kilosRest-6).toFixed(1)}kg para cambio - Ventas desde Módulo Ventas</div>`}
+      \${puedeCambiar ? \`<div style="margin-top:16px;background:\${casiVacio?'#ef444420':'#f59e0b20'};padding:12px;border-radius:10px;text-align:center"><div style="color:\${casiVacio?'#ef4444':'#f59e0b'};font-weight:bold">\${casiVacio?'🔴 REMANENTE BAJO':'🟡 CAMBIO HABILITADO — '+kilosRest.toFixed(1)+' kg restantes'}</div><button onclick="cambiarTubo43()" style="margin-top:8px;background:\${casiVacio?'#ef4444':'#f59e0b'};color:white;padding:10px 20px;border:none;border-radius:8px;font-weight:900;width:100%">🔄 REGISTRAR CAMBIO DE TUBO</button></div>\` : \`<div style="margin-top:12px;text-align:center;color:#64748b;font-size:11px">\${kilosRest>6.5?'Cambio habilitado al consumir 37 kg.':'No hay un tubo lleno disponible o falta marcar el tubo en uso.'}</div>\`}
     `;
   }catch(e){
     tuboDiv.innerHTML = `<div style="color:#ef4444;padding:20px">Error: ${e.message}<br><button onclick="cargarTuboEnUso()" style="margin-top:10px;background:#334155;color:white;padding:8px 14px;border:none;border-radius:6px">Reintentar</button></div>`;
   }
 };
-window.resetTubo43 = async function(){
-  if(!confirm('¿Resetear tubo a 43.5kg?')) return;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion:'iniciar_tubo_43', producto_id:'43.5'})});
-  cargarTuboEnUso();
-};
-window.cambiarTubo43 = async function(){
-  if(!confirm('¿Cambiar tubo vacío por uno lleno? Se pondrá en 43.5kg')) return;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion:'iniciar_tubo_43', producto_id:'43.5'})});
-  cargarTuboEnUso();
-};
-    
+
+
 
 
 
@@ -1845,68 +1876,98 @@ window.cambiarTabStock = function(tab){
 };
 
 
-window.ajustarStockAutomatico = async function({tipoVenta, kg, cantidad, prodId}){
-  try{
-    // Si es fraccionado, NO tocar stock acá, lo hace el backend en api/postgres.js
-    // Así no se descuenta 2 veces
-    if(tipoVenta==='fraccionado' || String(prodId||'').toUpperCase().startsWith('FRACC') || String(prodId||'')==='43.5'){
-      console.log('Fraccionado: descuento lo hace el backend, no acá');
-      return {ok:true, fracc:true};
-    }
-    const r=await fetch(API+'?table=deposito',{cache:'no-store'}); 
-    const dep=(await r.json()).data||[];
-    let item = dep.find(d=> String(d.producto_id)===String(kg) || String(d.producto_id)===String(prodId));
-    if(!item) return {ok:true};
-    let llenas=parseInt(item.llenas)||0, vacias=parseInt(item.vacias)||0, para_cambio=parseInt(item.para_cambio)||0;
-    if(tipoVenta==='solo_gas'){ llenas=Math.max(0,llenas-cantidad); vacias+=cantidad; }
-    else if(tipoVenta==='garrafa_completa'){ llenas=Math.max(0,llenas-cantidad); }
-    else if(tipoVenta==='solo_envase_vacio'){ vacias=Math.max(0,vacias-cantidad); }
-    else if(tipoVenta==='fallada'){ llenas=Math.max(0,llenas-cantidad); para_cambio+=cantidad; }
-    else { llenas=Math.max(0,llenas-cantidad); }
-    await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:item.producto_id, llenas, vacias, para_cambio, en_uso:item.en_uso||0, kilos_en_uso:item.kilos_en_uso||0, accion:'balance_inicial'})});
-    return {ok:true};
-  }catch(e){ console.error('ajustarStock error',e); return {ok:false}; }
-};
-    
-   
-
-
- 
 window.venderFraccionado = async function(k){
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'}); const dep=(await r.json()).data||[];
-  const tubo=dep.find(d=> String(d.producto_id).includes('43')); const disp=parseFloat(tubo?.kilos_restantes)||43.5;
-  if(disp < k) return alert(`Sin gas: Disponible ${disp}kg, pediste ${k}kg`);
-  if(!confirm(`¿Vender ${k}kg fraccionado $${k*160}?`)) return;
-  const id='V_'+Date.now();
-  await fetch(API+'?table=ventas',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id, fecha:new Date().toISOString(), fecha_local:new Date().toLocaleString('es-UY'), hoy:new Date().toISOString().split('T')[0], tipo:'fraccionado', tipo_cliente:'consumidor_final', modo:'retira', canal:'mostrador', producto_id:`FRACC_${k}`, cantidad:1, precio_unitario:k*160, flete:0, total:k*160, cliente_nombre:'Fraccionado', pago:'contado', kilos:k})});
-  await ajustarStockAutomatico({tipoVenta:'fraccionado', kg:k, cantidad:1, prodId:`FRACC_${k}`});
-  cargarStock(); cargarTuboEnUso(); if(typeof cargarVentasHoy==='function') cargarVentasHoy(); alert(`✅ ${k}kg vendido`);
+  k=Number(k);
+  if(!Number.isFinite(k)||k<1||k>3) return alert('La recarga debe ser de 1 a 3 kg.');
+  try{
+    await window.cargarProductosParaVentas();
+    const item=(window.productosCache||[]).find(p=>String(p.id)==='FRACC_'+k);
+    const precio=Number(item?.precio_venta);
+    if(!Number.isFinite(precio)||precio<=0) return alert('Configurá primero el precio por kilo del fraccionado en el catálogo de productos.');
+    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+    const j=await r.json(),dep=j.data||[];
+    const tubo=dep.find(d=>String(d.producto_id)==='43.5');
+    const disp=Number(tubo?.kilos_en_uso??tubo?.kilos_restantes);
+    if(!tubo||Number(tubo.en_uso)!==1||!Number.isFinite(disp)) return alert('No hay un tubo de 43,5 kg registrado y marcado en uso.');
+    if(disp<k) return alert('Gas insuficiente: quedan '+disp.toFixed(2)+' kg y solicitaste '+k+' kg.');
+    if(!confirm('¿Confirmás la venta de '+k+' kg fraccionados por $'+precio+'?')) return;
+    const id='V_'+Date.now();
+    const venta=await fetch(API+'?table=ventas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      id,fecha:new Date().toISOString(),fecha_local:new Date().toLocaleString('es-UY'),
+      hoy:new Date().toISOString().split('T')[0],tipo:'fraccionado',tipo_venta:'fraccionado',
+      tipo_cliente:'consumidor_final',modo:'retira',canal:'mostrador',producto_id:'FRACC_'+k,
+      cantidad:1,precio_unitario:precio,flete:0,total:precio,cliente_nombre:'Fraccionado',
+      pago:'contado',kilos:k
+    })});
+    const resultado=await venta.json();
+    if(!venta.ok||!resultado.ok) throw new Error(resultado.error||'No se pudo registrar la venta.');
+    await cargarStock(); await cargarTuboEnUso();
+    if(typeof cargarVentasHoy==='function') await cargarVentasHoy();
+    alert(resultado.duplicada?'Esta operación ya estaba registrada.':'Venta registrada: '+k+' kg. Restan '+Number(resultado.restante).toFixed(2)+' kg en el tubo.');
+  }catch(e){alert('No se registró la recarga: '+e.message);}
 };
 
 window.cambiarTubo43 = async function(){
-  if(!confirm('¿Cambiar tubo 43.5? El que está en uso pasa a vacío y uno lleno pasa a en uso.')) return;
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'}); const dep=(await r.json()).data||[];
-  let tubo=dep.find(d=> String(d.producto_id).includes('43')) || {producto_id:'43.5', llenas:4, vacias:3, en_uso:1, kilos_restantes:5};
-  if((parseInt(tubo.llenas)||0) <=0) return alert('No hay tubos 43.5 llenos para poner en uso');
-  tubo.llenas=Math.max(0,(parseInt(tubo.llenas)||0)-1);
-  tubo.vacias=(parseInt(tubo.vacias)||0)+1;
-  tubo.kilos_restantes=43.5;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...tubo, accion:'balance_inicial'})});
-  alert('✅ Tubo cambiado a 43.5kg lleno');
-  cargarTuboEnUso(); cargarStock();
+  if(!confirm('¿Confirmás el cambio físico? El tubo en uso pasa a vacío, uno lleno pasa a uso y el remanente se registra como pérdida.')) return;
+  try{
+    const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'cambiar_tubo_43'})});
+    const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo registrar el cambio');
+    alert('Cambio registrado. Remanente perdido: '+Number(j.remanente_perdido||0).toFixed(2)+' kg. Nuevo tubo en uso: 43,5 kg.');
+    await cargarTuboEnUso(); await cargarStock();
+  }catch(e){alert('Error al cambiar el tubo: '+e.message);}
 };
 
-function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
+async function abrirModalIngresoInicial(prodId){
+  const sel=document.getElementById('ingInicialProd');
+  if(prodId) sel.value=String(prodId);
+  const pid=sel.value;
+  try{
+    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+    const j=await r.json();
+    if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo leer el balance actual.');
+    const actual=(j.data||[]).find(x=>String(x.producto_id)===pid);
+    document.getElementById('ingInicialLlenas').value=actual?.llenas??0;
+    document.getElementById('ingInicialVacias').value=actual?.vacias??0;
+    document.getElementById('ingInicialCambio').value=actual?.para_cambio??0;
+    document.getElementById('ingInicialEnUso').value=actual?.en_uso??0;
+    document.getElementById('ingInicialKilos').value=actual?(actual.kilos_en_uso??actual.kilos_restantes??0):0;
+  }catch(e){
+    alert('No se pudo cargar el balance actual: '+e.message);
+    return;
+  }
+  mostrarCamposBalance43();
+  document.getElementById('modalIngresoInicial').classList.remove('hidden');
+  document.getElementById('modalIngresoInicial').style.display='flex';
+}
 function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
+function mostrarCamposBalance43(){
+  const es43=document.getElementById('ingInicialProd')?.value==='43.5';
+  const panel=document.getElementById('camposBalance43');
+  if(panel){panel.style.display=es43?'block':'none';panel.classList.toggle('hidden',!es43);}
+}
 async function guardarIngresoInicial(){
   const pid=document.getElementById('ingInicialProd').value;
-  const llenas=parseInt(document.getElementById('ingInicialLlenas').value)||0;
-  const vacias=parseInt(document.getElementById('ingInicialVacias').value)||0;
-  const para_cambio=parseInt(document.getElementById('ingInicialCambio').value)||0;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:pid, llenas, vacias, para_cambio, en_uso:pid.includes('43')?1:0, kilos_restantes:pid.includes('43')?43.5:0, accion:'balance_inicial'})});
-  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert(`✅ Balance ${pid}: ${llenas} llenas + ${vacias} vacías + ${para_cambio} p/cambio`);
+  const llenas=Math.max(0,parseInt(document.getElementById('ingInicialLlenas').value)||0);
+  const vacias=Math.max(0,parseInt(document.getElementById('ingInicialVacias').value)||0);
+  const para_cambio=Math.max(0,parseInt(document.getElementById('ingInicialCambio').value)||0);
+  let en_uso=0, kilos_restantes=0;
+  if(pid==='43.5'){
+    en_uso=Number(document.getElementById('ingInicialEnUso')?.value);
+    kilos_restantes=Number(document.getElementById('ingInicialKilos')?.value);
+    if(!Number.isInteger(en_uso)||en_uso<0||en_uso>1) return alert('Debe haber 0 o 1 tubo en uso.');
+    if(!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5) return alert('Los kilos restantes deben estar entre 0 y 43,5.');
+    if(en_uso===0&&kilos_restantes!==0) return alert('Si no hay tubo en uso, los kilos deben ser 0.');
+  }
+  const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
+  const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
+  cerrarModalIngresoInicial(); cargarStock(); if(pid==='43.5') cargarTuboEnUso();
+  alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
 }
 function abrirModalIngresoRemito(){
+  ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
+  const numero=document.getElementById('ingRemitoNum'); if(numero) numero.value='';
+  calcularBalanceRemito();
   fetch(API+'?table=proveedores',{cache:'no-store'}).then(r=>r.json()).then(j=>{
     const sel=document.getElementById('ingRemitoProv');
     if(sel) sel.innerHTML = (j.data||[]).map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('') || '<option value="prov_default">Proveedor General</option>';
@@ -1916,40 +1977,63 @@ function abrirModalIngresoRemito(){
 function cerrarModalIngresoRemito(){ const m=document.getElementById('modalIngresoRemito'); m.classList.add('hidden'); m.style.display='none'; }
 function calcularBalanceRemito(){
   const trae=parseInt(document.getElementById('ingRemitoTraeLlenas')?.value)||0;
-  const nuevos=parseInt(document.getElementById('ingRemitoNuevos')?.value)||0;
+  const nuevosCompletos=parseInt(document.getElementById('ingRemitoNuevos')?.value)||0;
+  const nuevosVacios=parseInt(document.getElementById('ingRemitoVaciosNuevos')?.value)||0;
   const llevaVacias=parseInt(document.getElementById('ingRemitoLlevaVacias')?.value)||0;
   const llevaCambio=parseInt(document.getElementById('ingRemitoLlevaCambio')?.value)||0;
-  const debeLlevar=trae-nuevos;
-  const llevaTotal=llevaVacias+llevaCambio;
-  const diff=debeLlevar-llevaTotal;
+  const recargas=trae-nuevosCompletos;
   const info=document.getElementById('balanceRemitoInfo');
   if(!info) return;
-  if(trae===0){ info.innerHTML='Ingresá cuántas llenas trae'; return; }
-  if(diff===0){ info.innerHTML=`✅ OK: Trae ${trae} = ${llevaVacias} vacías + ${llevaCambio} cambio + ${nuevos} nuevos`; info.style.background='#22c55e20'; }
-  else { info.innerHTML=`⚠ Faltan ${diff} envases`; info.style.background='#f59e0b20'; }
+  if([trae,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio].some(n=>n<0)){
+    info.textContent='⚠ Las cantidades no pueden ser negativas'; info.style.background='#ef444420'; return;
+  }
+  if(trae===0 && nuevosVacios===0){
+    info.textContent='Ingresá las cantidades del remito'; info.style.background='#0f172a'; return;
+  }
+  if(nuevosCompletos>trae){
+    info.textContent='⚠ La compra completa no puede superar las llenas que trae'; info.style.background='#ef444420'; return;
+  }
+  const devoluciones=llevaVacias+llevaCambio;
+  if(recargas===devoluciones){
+    info.innerHTML=`✅ Intercambio equilibrado: ${recargas} recargas = ${llevaVacias} vacías + ${llevaCambio} cambios. Compras nuevas: ${nuevosCompletos} completas y ${nuevosVacios} envases vacíos.`;
+    info.style.background='#22c55e20';
+  }else{
+    info.innerHTML=`⚠ Diferencia en intercambio: ${recargas} recargas y ${devoluciones} envases devueltos. Revisá el remito.`;
+    info.style.background='#f59e0b20';
+  }
 }
 async function guardarIngresoRemito(){
-  const prod=document.getElementById('ingRemitoProd').value;
+  const prod=String(document.getElementById('ingRemitoProd').value);
   const traeLlenas=parseInt(document.getElementById('ingRemitoTraeLlenas').value)||0;
-  const nuevos=parseInt(document.getElementById('ingRemitoNuevos').value)||0;
+  const nuevosCompletos=parseInt(document.getElementById('ingRemitoNuevos').value)||0;
+  const nuevosVacios=parseInt(document.getElementById('ingRemitoVaciosNuevos').value)||0;
   const llevaVacias=parseInt(document.getElementById('ingRemitoLlevaVacias').value)||0;
   const llevaCambio=parseInt(document.getElementById('ingRemitoLlevaCambio').value)||0;
-  const prov=document.getElementById('ingRemitoProv').value||'Prov';
+  const prov=document.getElementById('ingRemitoProv').value||'Proveedor';
   const num=document.getElementById('ingRemitoNum').value||'S/N';
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'}); const dep=(await r.json()).data||[];
-  let item=dep.find(d=> String(d.producto_id)===String(prod)) || {producto_id:prod, llenas:0, vacias:0, para_cambio:0, en_uso:prod.includes('43')?1:0, kilos_restantes:prod.includes('43')?43.5:0};
-  let llenas=parseInt(item.llenas)||0, vacias=parseInt(item.vacias)||0, para_cambio=parseInt(item.para_cambio)||0;
-  llenas+=traeLlenas; vacias=Math.max(0,vacias-llevaVacias); para_cambio=Math.max(0,para_cambio-llevaCambio);
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:item.producto_id, llenas, vacias, para_cambio, en_uso:item.en_uso||0, kilos_restantes:item.kilos_restantes||0, accion:'balance_inicial'})});
-  cerrarModalIngresoRemito(); cargarStock(); cargarTuboEnUso(); alert(`✅ Remito ${num} guardado`);
+  const cantidades=[traeLlenas,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio];
+  if(cantidades.some(n=>!Number.isInteger(n)||n<0)) return alert('Las cantidades deben ser números enteros no negativos.');
+  if(cantidades.every(n=>n===0)) return alert('Ingresá al menos un movimiento del remito.');
+  if(nuevosCompletos>traeLlenas) return alert('La compra completa no puede superar la cantidad de llenas recibidas.');
+  const recargas=traeLlenas-nuevosCompletos;
+  if(recargas!==llevaVacias+llevaCambio) return alert('El intercambio no está equilibrado. Las recargas deben corresponder a las vacías y cambios que retira el proveedor.');
+  try{
+    const movimiento_id='REM_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+    const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      accion:'ingreso_remito',producto_id:prod,movimiento_id,proveedor:prov,numero:num,
+      trae_llenas:traeLlenas,nuevos_completos:nuevosCompletos,nuevos_vacios:nuevosVacios,
+      lleva_vacias:llevaVacias,lleva_cambio:llevaCambio
+    })});
+    const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo guardar el remito.');
+    cerrarModalIngresoRemito();
+    await cargarStock();
+    if(typeof cargarTuboEnUso==='function') await cargarTuboEnUso();
+    alert(j.duplicada?'Este remito ya estaba registrado.':`✅ Remito ${num} guardado. Stock e historial actualizados.`);
+  }catch(e){console.error('guardarIngresoRemito',e);alert('❌ Error al guardar remito: '+e.message);}
 }
-
 // --- VENTAS MEGAL FINAL ---
-window.PRODUCTOS_MEGAL_DEFAULT = [
-  {id:'11', nombre:'Garrafa 11kg', tipo:'gas', precio_compra:550, precio_venta:750, kg:11},
-  {id:'13', nombre:'Garrafa 13kg', tipo:'gas', precio_compra:600, precio_venta:850, kg:13},
-  {id:'45', nombre:'Garrafa 45kg', tipo:'gas', precio_compra:2000, precio_venta:2800, kg:45},
-];
+// Los precios y productos se toman del catálogo editable, sin valores ficticios.
 window._modoMostrador = window._modoMostrador || 'retira';
 window.extraerKgDeProducto = function(prodId){
   const s=String(prodId).toLowerCase();
@@ -1957,7 +2041,7 @@ window.extraerKgDeProducto = function(prodId){
   if(s.includes('13')) return 13;
   if(s.includes('45')) return 45;
   if(s.includes('43')) return 43.5;
-  return 13;
+  return 0;
 };
 window.getTipoCliente = function(){ return document.getElementById('vmTipoCliente')?.value || 'consumidor_final'; };
 window.getModoVenta = function(){ return document.getElementById('vmModo')?.value || window._modoMostrador; };
@@ -1972,6 +2056,14 @@ window.setMostradorModo = function(modo){
   actualizarReglaFlete();
 };
 window.actualizarReglaFlete = function(){
+  const operacion=document.getElementById('ventaTipoOperacion')?.value;
+  if(operacion==='cambio_falla'){
+    const precio=document.getElementById('vmPrecio'); const flete=document.getElementById('vmFlete');
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+    calcularTotalMostrador(); return;
+  }
   const tipo=getTipoCliente(); const modo=getModoVenta();
   const fleteInput=document.getElementById('vmFlete'); const info=document.getElementById('vmFleteInfo');
   if(!fleteInput) return;
@@ -1988,6 +2080,22 @@ window.actualizarReglaFlete = function(){
   }
   calcularTotalMostrador();
 };
+window.actualizarOperacionMostrador = function(){
+  const tipo=document.getElementById('ventaTipoOperacion')?.value||'solo_gas';
+  const precio=document.getElementById('vmPrecio');
+  const flete=document.getElementById('vmFlete');
+  if(tipo==='cambio_falla'){
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+  }else{
+    const sel=document.getElementById('vmProducto');
+    const opt=sel?.selectedOptions?.[0];
+    if(precio){ precio.disabled=false; precio.value=opt?.dataset?.precio||0; }
+    actualizarReglaFlete();
+  }
+  calcularTotalMostrador();
+};
 window.calcularTotalMostrador = function(){
   const cant=parseInt(document.getElementById('vmCant')?.value)||1;
   const precio=parseFloat(document.getElementById('vmPrecio')?.value)||0;
@@ -1996,82 +2104,42 @@ window.calcularTotalMostrador = function(){
 };
 
 window.cargarProductosParaVentas = async function(){
-  const sel = document.getElementById('vmProducto');
-  if(!sel){ alert('No encuentro vmProducto'); return; }
-
-  let lista = [];
-
+  const sel=document.getElementById('vmProducto');
+  if(!sel) return;
   try{
-    // 1. Leer del módulo Productos real
-    const r = await fetch('/api/postgres?table=productos&t=' + Date.now());
-    const j = await r.json();
-    const prods = (j.data || j || []).filter(p => p && (p.id || p.codigo));
-
-    console.log('Productos desde modulo Productos:', prods.length, prods);
-
-    // 2. Precio por kg del fraccionado desde Productos
-    // En Productos tenés un producto "fraccionado" con Venta = precio por kg
-    // Si está en 300, cambialo a 160 en Productos. Si no existe, usa 160.
-    const fracProd = prods.find(p => String(p.id || p.codigo || '').toLowerCase().includes('fracc'));
-    const precioKg = fracProd ? parseFloat(fracProd.precio_venta || fracProd.precio || fracProd.venta || 160) : 160;
-
-    // 3. Gas / Tubo desde Productos, sin fraccionado
-    const gas = prods.filter(p => !String(p.id || p.codigo || '').toLowerCase().includes('fracc'));
-
-    gas.forEach(p => {
-      const id = String(p.id || p.codigo);
-      let precio = parseFloat(p.precio_venta || p.precio || p.venta || 0);
-      // 43.5 en Productos está en $0, lo dejamos en 3400 como respaldo
-      if((!precio || precio <= 0) && id === '43.5') precio = 3400;
-      if(!precio || precio <= 0) return; // no mostrar productos sin precio
-      const kg = parseFloat(p.kg || p.kilos || (id === '11' ? 11 : id === '13' ? 13 : id === '45' ? 45 : id === '43.5' ? 43.5 : 0));
-      lista.push({ id, nombre: p.nombre || p.name || id, precio_venta: precio, kg });
+    const r=await fetch('/api/postgres?table=productos&t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('No se pudo leer el catálogo de productos.');
+    const j=await r.json();
+    const prods=(j.data||[]).filter(p=>p&&(p.id||p.codigo));
+    const fracProd=prods.find(p=>String(p.id||p.codigo||'').toLowerCase().includes('fracc'));
+    const precioKg=fracProd?Number(fracProd.precio_venta||fracProd.precio||fracProd.venta):0;
+    const lista=[];
+    prods.forEach(p=>{
+      const id=String(p.id||p.codigo);
+      if(id==='43.5'||id.toLowerCase().includes('fracc')) return;
+      const precio=Number(p.precio_venta||p.precio||p.venta||0);
+      if(!Number.isFinite(precio)||precio<=0) return;
+      const kg=Number(p.kg||p.kilos||(id==='11'?11:id==='13'?13:id==='45'?45:0));
+      lista.push({id,nombre:p.nombre||p.name||id,precio_venta:precio,kg});
     });
-
-    // 4. Si Productos está vacío, respaldo con los viejos (para no quedarte sin ventas)
-    if(lista.length === 0){
-      console.log('Productos vacío, usando respaldo');
-      lista = [
-        {id:'11', nombre:'Garrafa 11kg', precio_venta:1029, kg:11},
-        {id:'13', nombre:'Garrafa 13kg', precio_venta:1216, kg:13},
-        {id:'45', nombre:'Garrafa 45kg', precio_venta:4210, kg:45},
-        {id:'43.5', nombre:'Tubo 43.5kg Madre', precio_venta:3400, kg:43.5},
-      ];
+    if(Number.isFinite(precioKg)&&precioKg>0){
+      [1,1.5,2,2.5,3].forEach(k=>lista.push({id:'FRACC_'+k,nombre:'Fracc '+k+'kg',precio_venta:Math.round(k*precioKg),kg:k}));
     }
-
-    // 5. FRACC generados del precio por kg REAL de Productos
-    [1, 1.5, 2, 2.5, 3].forEach(k => {
-      lista.push({ id:'FRACC_' + k, nombre:'Fracc ' + k + 'kg', precio_venta: Math.round(k * precioKg), kg: k });
-    });
-
+    window.productosCache=lista;
+    sel.innerHTML='<option value="">'+(lista.length?'-- Seleccione --':'Primero ingresá productos y precios en el catálogo')+'</option>'+lista.map(p=>'<option value="'+p.id+'" data-precio="'+p.precio_venta+'">'+p.id+' - '+p.nombre+' ($'+p.precio_venta+')</option>').join('');
+    sel.onchange=function(){
+      const opt=this.selectedOptions[0];
+      const inp=document.getElementById('vmPrecio');
+      if(inp) inp.value=opt?.dataset?.precio||0;
+      if(typeof actualizarOperacionMostrador==='function') actualizarOperacionMostrador();
+      else calcularTotalMostrador();
+    };
   }catch(e){
-    console.error('Error leyendo Productos, uso respaldo', e);
-    lista = [
-      {id:'11', nombre:'Garrafa 11kg', precio_venta:1029, kg:11},
-      {id:'13', nombre:'Garrafa 13kg', precio_venta:1216, kg:13},
-      {id:'45', nombre:'Garrafa 45kg', precio_venta:4210, kg:45},
-      {id:'43.5', nombre:'Tubo 43.5kg Madre', precio_venta:3400, kg:43.5},
-      {id:'FRACC_1', nombre:'Fracc 1kg', precio_venta:160, kg:1},
-      {id:'FRACC_1.5', nombre:'Fracc 1.5kg', precio_venta:240, kg:1.5},
-      {id:'FRACC_2', nombre:'Fracc 2kg', precio_venta:320, kg:2},
-      {id:'FRACC_2.5', nombre:'Fracc 2.5kg', precio_venta:400, kg:2.5},
-      {id:'FRACC_3', nombre:'Fracc 3kg', precio_venta:480, kg:3}
-    ];
+    console.error('Error leyendo catálogo de productos:',e);
+    window.productosCache=[];
+    sel.innerHTML='<option value="">No se pudo cargar el catálogo. Reintentá.</option>';
   }
-
-  // 6. Lo mismo que antes, pero con la lista de Productos
-  window.productosCache = lista;
-  sel.innerHTML = '<option value="">-- Seleccione --</option>' + lista.map(p => `<option value="${p.id}" data-precio="${p.precio_venta}">${p.id} - ${p.nombre} ($${p.precio_venta})</option>`).join('');
-  sel.onchange = function(){
-    const opt = this.selectedOptions[0];
-    const precio = opt?.dataset?.precio || 0;
-    const inp = document.getElementById('vmPrecio');
-    if(inp){ inp.value = precio; calcularTotalMostrador(); }
-  };
-  console.log('OK productos desde Productos', lista.length);
 };
-
-
 window.cargarVentasHoy = async function(){
   try{
     const r=await fetch(API+'?table=ventas',{cache:'no-store'}); const j=await r.json(); let ventas=j.data||[];
@@ -2196,7 +2264,7 @@ window.guardarVentaMostrador = async function(){
     let kg = 0;
     if(String(prodId).toLowerCase().startsWith('fracc') || String(prodId).toLowerCase().startsWith('frac')){
       const m = String(prodId).match(/([\d.]+)/);
-      kg = m ? parseFloat(m[0]) : 1;
+      kg = m ? parseFloat(m[0]) : NaN;
     }
 
     // Usá API_ERP que es /api/postgres, NO API solo
@@ -2205,20 +2273,17 @@ window.guardarVentaMostrador = async function(){
     // 1. ÚNICO descuento: lo hace el backend en /ventas
     const rVenta = await fetch(API_VENTAS + '?table=ventas', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', kilos:kg})
+      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', estado:(document.getElementById('vmPago')?.value==='fiado'?'Pendiente':'Cobrado'), kilos:kg})
     });
     const jVenta = await rVenta.json();
     console.log('VENTA', jVenta);
+    if(!rVenta.ok || jVenta.ok===false) throw new Error(jVenta.error || 'No se pudo registrar la venta ni actualizar el stock.');
 
     // 2. NO llamar a ajustarStockAutomatico para fraccionado, el backend ya descontó
     // Si es 11/13/45, el backend también ya descontó llenas/vacias, por eso lo sacamos
     // const res = await ajustarStockAutomatico(...); // <- BORRADO, era el doble descuento
 
-    // 3. Finanzas
-    await fetch(API_VENTAS + '?table=finanzas', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({id:'FIN_'+Date.now(), fecha:hoy, tipo:'ingreso', categoria:'venta_mostrador', monto:total, descripcion:`Venta ${tipoOp} ${cantidad}x ${kg}kg a ${cliente}`, metodo_pago:document.getElementById('vmPago')?.value||'contado'})
-    });
+    // El backend registra la venta y su ingreso financiero en una sola operación.
 
     alert(`✅ Venta $${total} - ${cantidad}x ${kg}kg (${tipoOp}) - Stock actualizado`);
 
@@ -2717,9 +2782,141 @@ function cerrarModalRepartidor(){ const m=document.getElementById('modalRepartid
 // NO duplicar cerrarModalImportarClientes, cerrarModalFinanza, cerrarModalCamara acá - ya existen arriba en su módulo
 // NO duplicar DOMContentLoaded acá - ya existe uno en CLIENTES con guarda window._clientesInputInit
 
+
+// === CONCILIACION DE STOCK: SOLO WEB, SOLO LECTURA + REGISTRO DE CONTEO ===
+window.concStockCache = {deposito:[], camionetas:[], repartidores:[], filas:[]};
+window.abrirConciliacionStock = async function(){
+  const panel=document.getElementById('panelConciliacionStock');
+  if(!panel) return;
+  panel.classList.remove('hidden');
+  await cargarDatosConciliacionStock();
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+};
+window.cerrarConciliacionStock = function(){ document.getElementById('panelConciliacionStock')?.classList.add('hidden'); };
+window.cargarDatosConciliacionStock = async function(){
+  const resumen=document.getElementById('concResumen');
+  try{
+    const [rd,rc,rr]=await Promise.all([
+      fetch(API+'?table=deposito',{cache:'no-store'}),
+      fetch(API+'?table=stock_camioneta',{cache:'no-store'}),
+      fetch(API+'?table=repartidores',{cache:'no-store'})
+    ]);
+    const jd=await rd.json(), jc=await rc.json(), jr=await rr.json();
+    if(!rd.ok || jd.ok===false || !rc.ok || jc.ok===false || !rr.ok || jr.ok===false) throw new Error(jd.error||jc.error||jr.error||'No se pudo leer el stock');
+    window.concStockCache.deposito=jd.data||[];
+    window.concStockCache.camionetas=jc.data||[];
+    window.concStockCache.repartidores=jr.data||[];
+    const sel=document.getElementById('concUbicacion');
+    if(!sel) return;
+    const actual=sel.value;
+    const reps=[...new Set([...window.concStockCache.repartidores.map(x=>String(x.id||'').trim()),...window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim())].filter(Boolean))];
+    const nombres=new Map(window.concStockCache.repartidores.map(x=>[String(x.id||''),String(x.nombre||'').trim()]));
+    sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>{const nombre=nombres.get(x)||x;return '<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+nombre.replace(/[&<>"']/g,'')+'</option>';}).join('');
+    if([...sel.options].some(o=>o.value===actual)) sel.value=actual;
+    renderFilasConciliacionStock();
+    await cargarHistorialConciliacionStock();
+  }catch(e){ if(resumen) resumen.textContent='Error al cargar stock: '+e.message; console.error('conciliación',e); }
+};
+window.concSistemaPorUbicacion = function(ubicacion,pid){
+  const cache=window.concStockCache;
+  if(ubicacion==='local'){
+    const d=cache.deposito.find(x=>String(x.producto_id)===pid)||{};
+    if(pid==='43.5') return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,en_uso:Number(d.en_uso)||0,kilos:Number(d.kilos_en_uso ?? d.kilos_restantes)||0};
+    return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,cambio:Number(d.para_cambio)||0};
+  }
+  const rep=decodeURIComponent(String(ubicacion).replace('camioneta:',''));
+  const items=cache.camionetas.filter(x=>String(x.repartidor_id||'')===rep&&String(x.producto_id)===pid);
+  return items.reduce((a,x)=>({llenas:a.llenas+(Number(x.llenas)||0),vacias:a.vacias+(Number(x.vacias)||0),cambio:a.cambio+(Number(x.defectuosas)||0)}),{llenas:0,vacias:0,cambio:0});
+};
+window.renderFilasConciliacionStock = function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local';
+  const productos=ubicacion==='local'?['11','13','45']:['11','13','45'];
+  const estados=[['llenas','Llenas'],['vacias','Vacías'],['cambio','En cambio']];
+  const filas=[];
+  productos.forEach(pid=>{
+    const sys=concSistemaPorUbicacion(ubicacion,pid);
+    estados.forEach(([key,label])=>filas.push({producto_id:pid,estado:key,label,sistema:sys[key]||0,unidad:'envases'}));
+  });
+  if(ubicacion==='local'){
+    const sys=concSistemaPorUbicacion('local','43.5');
+    filas.push({producto_id:'43.5',estado:'llenas',label:'Tubos llenos',sistema:sys.llenas||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'vacias',label:'Tubos vacíos',sistema:sys.vacias||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'en_uso',label:'Tubos en uso',sistema:sys.en_uso||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'kilos',label:'Gas restante en tubo en uso (kg)',sistema:sys.kilos||0,unidad:'kg'});
+  }
+  window.concStockCache.filas=filas;
+  body.innerHTML=filas.map((f,i)=>{
+    const step=f.unidad==='kg'?'0.1':'1';
+    const value=f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema;
+    return '<tr><td>'+f.producto_id+' kg</td><td>'+f.label+'</td><td style="text-align:center;font-weight:bold">'+(f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema)+'</td><td><input type="number" min="0" step="'+step+'" value="'+value+'" data-conc-index="'+i+'" style="width:110px"></td><td id="concDiff'+i+'" style="text-align:center;font-weight:bold">0</td></tr>';
+  }).join('');
+  body.querySelectorAll('input[data-conc-index]').forEach(inp=>inp.addEventListener('input',()=>{
+    const i=Number(inp.dataset.concIndex), f=filas[i], val=Number(inp.value);
+    const valido=Number.isFinite(val)&&val>=0&&(f.unidad==='kg'||Number.isInteger(val));
+    const diff=valido?val-f.sistema:NaN;
+    const cell=document.getElementById('concDiff'+i);
+    if(cell){cell.textContent=Number.isFinite(diff)?(diff>0?'+'+(f.unidad==='kg'?diff.toFixed(1):diff):String(f.unidad==='kg'?diff.toFixed(1):diff)):'—';cell.style.color=diff===0?'#16a34a':diff>0?'#2563eb':'#dc2626';}
+    actualizarResumenConciliacionStock();
+  }));
+  actualizarResumenConciliacionStock();
+};
+window.actualizarResumenConciliacionStock = function(){
+  const body=document.getElementById('concTabla'), box=document.getElementById('concResumen');
+  if(!body||!box) return;
+  let conDif=0, faltan=0, sobran=0;
+  body.querySelectorAll('input[data-conc-index]').forEach((inp,i)=>{
+    const f=window.concStockCache.filas[i], n=Number(inp.value);
+    if(!Number.isFinite(n)||n<0||(f.unidad!=='kg'&&!Number.isInteger(n))){conDif++;return;}
+    const d=n-f.sistema;if(Math.abs(d)>0.0001)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
+  });
+  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan.toFixed(1)+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran.toFixed(1)+'</b>. Para 43,5 kg se controlan tubos llenos, vacíos, en uso y kilos restantes.';
+};
+window.guardarConciliacionStock = async function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local', responsable=document.getElementById('concResponsable')?.value.trim()||'';
+  const inputs=[...body.querySelectorAll('input[data-conc-index]')];
+  const filas=inputs.map(inp=>{
+    const f=window.concStockCache.filas[Number(inp.dataset.concIndex)], fisico=Number(inp.value);
+    return {...f,fisico,diferencia:fisico-f.sistema};
+  });
+  if(filas.some(f=>!Number.isFinite(f.fisico)||f.fisico<0||(f.unidad!=='kg'&&!Number.isInteger(f.fisico)))) return alert('Los envases deben ser números enteros y los kilos pueden tener un decimal. No se admiten valores negativos.');
+  const diferencias=filas.filter(f=>Math.abs(f.diferencia)>0.0001);
+  const detalle=diferencias.length?diferencias.map(f=>f.producto_id+'kg '+f.estado+': sistema '+f.sistema+', físico '+f.fisico+', diferencia '+(f.diferencia>0?'+':'')+f.diferencia).join(' | '):'Sin diferencias: conteo coincide con sistema.';
+  if(!confirm('¿Guardar el conteo físico de '+(ubicacion==='local'?'Depósito local':'camioneta')+'?\n\n'+detalle+'\n\nEsto guarda el control, pero NO modifica el stock.')) return;
+  const ref='CONC_'+Date.now(), rep=ubicacion==='local'?'':decodeURIComponent(ubicacion.replace('camioneta:',''));
+  try{
+    for(const f of filas){
+      const obs=JSON.stringify({ubicacion:ubicacion==='local'?'deposito':'camioneta',responsable,estado:f.estado,unidad:f.unidad,sistema:f.sistema,fisico:f.fisico,diferencia:f.diferencia,detalle});
+      const r=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ref+'_'+f.producto_id.replace('.','_')+'_'+f.estado,tipo_mov:f.unidad==='kg'?'conteo_fisico_kg':'conteo_fisico',producto_id:f.producto_id,repartidor_id:rep,llenas:f.estado==='llenas'?f.fisico:0,vacias:f.estado==='vacias'?f.fisico:0,defectuosas:f.estado==='cambio'?f.fisico:0,observaciones:obs,referencia_id:ref,fecha:new Date().toISOString()})});
+      const j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.error||'No se pudo guardar un renglón del conteo');
+    }
+    alert('Conteo guardado. Las existencias siguen sin cambios.');
+    await cargarHistorialConciliacionStock();
+  }catch(e){alert('Error guardando el conteo: '+e.message+'. Revisá el historial antes de repetir para evitar duplicados.');}
+};
+window.cargarHistorialConciliacionStock = async function(){
+  const cont=document.getElementById('concHistorial');if(!cont)return;
+  try{
+    const r=await fetch(API+'?table=movimientos_stock',{cache:'no-store'}),j=await r.json();
+    const items=(j.data||[]).filter(x=>x.tipo_mov==='conteo_fisico'||x.tipo_mov==='conteo_fisico_kg').slice(0,100);
+    if(!items.length){cont.innerHTML='<p style="color:#64748b;font-size:12px">Todavía no hay conteos guardados.</p>';return;}
+    const grupos={};items.forEach(x=>{const k=x.referencia_id||x.id;(grupos[k]??=[]).push(x);});
+    cont.innerHTML='<h4 style="margin-bottom:8px">Últimos conteos registrados</h4>'+Object.entries(grupos).slice(0,8).map(([k,arr])=>{
+      const d=new Date(arr[0].fecha||Date.now()), label=arr[0].repartidor_id?'Camioneta '+arr[0].repartidor_id:'Depósito local';
+      let dif=0;arr.forEach(x=>{try{if(Math.abs(Number(JSON.parse(x.observaciones||'{}').diferencia))>0.0001)dif++;}catch(e){}});
+      return '<div style="padding:8px;border:1px solid #d1d5db;border-radius:7px;margin:6px 0;font-size:12px"><b>'+label+'</b> · '+d.toLocaleString('es-UY')+' · '+dif+' diferencias · <span style="color:#64748b">'+k+'</span></div>';
+    }).join('');
+  }catch(e){cont.textContent='No se pudo cargar el historial.';}
+};
+// Compatibilidad con los nombres usados por los controles HTML existentes.
+window.renderFilasConciliacion = window.renderFilasConciliacionStock;
+window.cargarHistorialConciliacion = window.cargarHistorialConciliacionStock;
+window.actualizarResumenConciliacion = window.actualizarResumenConciliacionStock;
+window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
+
 </script>
 </body>
 </html>
-
-    
-
