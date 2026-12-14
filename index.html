@@ -1424,8 +1424,9 @@ function actualizarVentaRepartidorProducto(valorInicial){
   const chk=document.getElementById('prodVentaRepartidor');
   const ayuda=document.getElementById('prodVentaRepartidorAyuda');
   const esTubo=tipo==='tubo';
+  const valorPrevio=chk.checked, estabaBloqueado=chk.disabled;
   chk.disabled=esTubo;
-  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):true);
+  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):(estabaBloqueado?true:valorPrevio));
   ayuda.textContent=esTubo?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':'Los productos habilitados se podrán cargar en la camioneta y vender desde la APK.';
 }
 function abrirModalProducto(){ 
