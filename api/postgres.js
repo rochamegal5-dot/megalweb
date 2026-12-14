@@ -201,7 +201,7 @@ try {
           const vacias=Number(body.vacias)||0;
           const defectuosas=Number(body.defectuosas)||0;
           const movId=String(body.movimiento_id||'');
-          if(!['11','13','45'].includes(pid)||!rep||!['carga_camioneta','recarga_camioneta'].includes(tipo)||!movId||
+          if(!['11','13','45'].includes(pid)||!rep||!['carga_camioneta','recarga_camioneta','devolver_camioneta'].includes(tipo)||!movId||
              ![llenas,vacias,defectuosas].every(n=>Number.isInteger(n)&&n>=0)||
              (llenas+vacias+defectuosas===0)||
              (tipo==='carga_camioneta'&&(vacias!==0||defectuosas!==0))) {
@@ -236,18 +236,22 @@ try {
               FROM deposito_estado d
               CROSS JOIN camion_cantidad cc
               LEFT JOIN camion_estado c ON TRUE
-              WHERE COALESCE(d.llenas,0)>=${llenas}
-                AND cc.cantidad<=1
+              WHERE cc.cantidad<=1
                 AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
                 AND (
-                  (cc.cantidad=0 AND ${vacias}=0 AND ${defectuosas}=0)
+                  (${tipo}='devolver_camioneta' AND cc.cantidad=1
+                    AND COALESCE(c.llenas,0)>=${llenas}
+                    AND COALESCE(c.vacias,0)>=${vacias}
+                    AND COALESCE(c.defectuosas,0)>=${defectuosas})
                   OR
-                  (cc.cantidad=1 AND COALESCE(c.vacias,0)>=${vacias} AND COALESCE(c.defectuosas,0)>=${defectuosas})
+                  (${tipo}<>'devolver_camioneta' AND COALESCE(d.llenas,0)>=${llenas}
+                    AND ((cc.cantidad=0 AND ${vacias}=0 AND ${defectuosas}=0)
+                      OR (cc.cantidad=1 AND COALESCE(c.vacias,0)>=${vacias} AND COALESCE(c.defectuosas,0)>=${defectuosas})))
                 )
             ),
             deposito_actualizado AS (
               UPDATE deposito d
-              SET llenas=COALESCE(d.llenas,0)-${llenas},
+              SET llenas=COALESCE(d.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN ${llenas} ELSE -${llenas} END,
                   vacias=COALESCE(d.vacias,0)+${vacias},
                   para_cambio=COALESCE(d.para_cambio,0)+${defectuosas}
               FROM valido v
@@ -256,7 +260,7 @@ try {
             ),
             camion_actualizado AS (
               UPDATE stock_camioneta s
-              SET llenas=COALESCE(s.llenas,0)+${llenas},
+              SET llenas=COALESCE(s.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN -${llenas} ELSE ${llenas} END,
                   vacias=COALESCE(s.vacias,0)-${vacias},
                   defectuosas=COALESCE(s.defectuosas,0)-${defectuosas}
               FROM valido v,deposito_actualizado d
@@ -267,7 +271,7 @@ try {
               INSERT INTO stock_camioneta (id,repartidor_id,producto_id,llenas,vacias,defectuosas)
               SELECT ${idCamioneta},${rep},${pid},${llenas},0,0
               FROM valido v,deposito_actualizado d
-              WHERE v.camion_id=''
+              WHERE v.camion_id='' AND ${tipo}<>'devolver_camioneta'
               RETURNING producto_id
             ),
             aplicado AS (
@@ -279,8 +283,8 @@ try {
             registrado AS (
               INSERT INTO movimientos_stock
                 (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
-              SELECT ${movId},${tipo},${pid},${rep},${llenas},-${vacias},-${defectuosas},
-                ${tipo==='carga_camioneta'?'Carga de inicio de jornada':'Recarga desde depósito'},${movId},NOW()
+              SELECT ${movId},${tipo},${pid},${rep},CASE WHEN ${tipo}='devolver_camioneta' THEN -${llenas} ELSE ${llenas} END,-${vacias},-${defectuosas},
+                ${tipo==='carga_camioneta'?'Carga de inicio de jornada':tipo==='devolver_camioneta'?'Devolución al depósito':'Recarga desde depósito'},${movId},NOW()
               FROM aplicado
               ON CONFLICT (id) DO NOTHING
               RETURNING id
