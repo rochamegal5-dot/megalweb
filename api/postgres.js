@@ -237,6 +237,7 @@ try {
               LEFT JOIN camion_estado c ON TRUE
               WHERE COALESCE(d.llenas,0)>=${llenas}
                 AND cc.cantidad<=1
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
                 AND (
                   (cc.cantidad=0 AND ${vacias}=0 AND ${defectuosas}=0)
                   OR
@@ -266,7 +267,6 @@ try {
               SELECT ${idCamioneta},${rep},${pid},${llenas},0,0
               FROM valido v,deposito_actualizado d
               WHERE v.camion_id=''
-              ON CONFLICT (id) DO NOTHING
               RETURNING producto_id
             ),
             aplicado AS (
