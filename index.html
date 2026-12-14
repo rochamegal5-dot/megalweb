@@ -334,6 +334,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <button onclick="abrirModalIngresoInicial()" style="background:#22c55e;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">📥 Ingreso Inicial</button>
     <button onclick="abrirModalIngresoRemito()" style="background:#0ea5e9;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">🧾 Ingreso Remito</button>
     <button onclick="cargarStock()" style="background:#1f2937;color:#94a3b8;padding:10px 16px;border:none;border-radius:8px">🔄 Actualizar</button>
+    <button onclick="abrirConciliacionStock()" style="background:#7c3aed;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">🧮 Conciliar stock</button>
     <div style="margin-left:auto;display:flex;gap:8px">
       <button id="btnStockGas" onclick="cambiarTabStock('gas')" style="background:#0ea5e9;color:white;padding:8px 14px;border:none;border-radius:8px;font-weight:bold">🔥 Stock local: 11/13/45 + 43.5</button>
       <button id="btnStockTubo" onclick="cambiarTabStock('tubo')" style="background:#1f2937;color:#94a3b8;padding:8px 14px;border:none;border-radius:8px">🧪 Tubo 43.5 En Uso (LOCAL)</button>
@@ -377,6 +378,30 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <h3>📥 Ingreso Inicial / Balance</h3>
     <div style="display:grid;gap:12px;margin-top:16px">
       <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre</option></select></div>
+<!-- CONCILIACION FISICA WEB - NO MODIFICA EXISTENCIAS -->
+<div id="panelConciliacionStock" class="card hidden" style="margin-top:16px;border:2px solid #7c3aed">
+  <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
+    <div><h3>🧮 Conciliación física de stock</h3><p style="font-size:12px;color:#64748b;margin-top:4px">Compará el sistema con el conteo real. Guardar el conteo NO modifica el inventario.</p></div>
+    <button onclick="cerrarConciliacionStock()" style="background:#374151;color:white;border:0;border-radius:6px;padding:8px 12px">Cerrar</button>
+  </div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0">
+    <div style="min-width:220px;flex:1"><label>Ubicación a contar</label><select id="concUbicacion" onchange="renderFilasConciliacion()" style="width:100%;margin-top:4px"></select></div>
+    <div style="min-width:220px;flex:1"><label>Responsable / observación (opcional)</label><input id="concResponsable" placeholder="Quién realizó el conteo" style="width:100%;margin-top:4px"></div>
+  </div>
+  <div id="concResumen" style="padding:10px;background:#f3f4f6;border-radius:8px;margin-bottom:10px;font-size:13px">Cargando existencias...</div>
+  <div style="overflow-x:auto">
+    <table style="min-width:650px">
+      <thead><tr><th>Producto</th><th>Estado</th><th>Sistema</th><th>Conteo físico</th><th>Diferencia</th></tr></thead>
+      <tbody id="concTabla"></tbody>
+    </table>
+  </div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
+    <button onclick="renderFilasConciliacion()" style="background:#475569;color:white;border:0;border-radius:7px;padding:10px 14px">Reiniciar conteo</button>
+    <button onclick="guardarConciliacionStock()" style="background:#7c3aed;color:white;border:0;border-radius:7px;padding:10px 14px;font-weight:bold">Guardar conteo y diferencias</button>
+  </div>
+  <div id="concHistorial" style="margin-top:16px"></div>
+</div>
+
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Llenas</label><input type="number" id="ingInicialLlenas" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         <div><label style="font-size:11px">Vacías</label><input type="number" id="ingInicialVacias" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
@@ -2803,6 +2828,119 @@ function cerrarModalCliente(){ const m=document.getElementById('modalCliente'); 
 function cerrarModalRepartidor(){ const m=document.getElementById('modalRepartidor'); if(m){ m.classList.add('hidden'); m.style.display='none'; } }
 // NO duplicar cerrarModalImportarClientes, cerrarModalFinanza, cerrarModalCamara acá - ya existen arriba en su módulo
 // NO duplicar DOMContentLoaded acá - ya existe uno en CLIENTES con guarda window._clientesInputInit
+
+
+// === CONCILIACION DE STOCK: SOLO WEB, SOLO LECTURA + REGISTRO DE CONTEO ===
+window.concStockCache = {deposito:[], camionetas:[], filas:[]};
+window.abrirConciliacionStock = async function(){
+  const panel=document.getElementById('panelConciliacionStock');
+  if(!panel) return;
+  panel.classList.remove('hidden');
+  await cargarDatosConciliacion();
+  panel.scrollIntoView({behavior:'smooth',block:'start'});
+};
+window.cerrarConciliacionStock = function(){ document.getElementById('panelConciliacionStock')?.classList.add('hidden'); };
+window.cargarDatosConciliacion = async function(){
+  const resumen=document.getElementById('concResumen');
+  try{
+    const [rd,rc]=await Promise.all([
+      fetch(API+'?table=deposito',{cache:'no-store'}),
+      fetch(API+'?table=stock_camioneta',{cache:'no-store'})
+    ]);
+    const jd=await rd.json(), jc=await rc.json();
+    if(!rd.ok || jd.ok===false || !rc.ok || jc.ok===false) throw new Error(jd.error||jc.error||'No se pudo leer el stock');
+    window.concStockCache.deposito=jd.data||[];
+    window.concStockCache.camionetas=jc.data||[];
+    const sel=document.getElementById('concUbicacion');
+    const actual=sel.value;
+    const reps=[...new Set(window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim()).filter(Boolean))];
+    sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>'<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+x.replace(/[&<>"']/g,'')+'</option>').join('');
+    if([...sel.options].some(o=>o.value===actual)) sel.value=actual;
+    renderFilasConciliacion();
+    await cargarHistorialConciliacion();
+  }catch(e){ if(resumen) resumen.textContent='Error al cargar stock: '+e.message; console.error('conciliación',e); }
+};
+window.concSistemaPorUbicacion = function(ubicacion,pid){
+  const cache=window.concStockCache;
+  if(ubicacion==='local'){
+    const d=cache.deposito.find(x=>String(x.producto_id)===pid)||{};
+    return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,cambio:Number(d.para_cambio)||0};
+  }
+  const rep=decodeURIComponent(String(ubicacion).replace('camioneta:',''));
+  const items=cache.camionetas.filter(x=>String(x.repartidor_id||'')===rep&&String(x.producto_id)===pid);
+  return items.reduce((a,x)=>({llenas:a.llenas+(Number(x.llenas)||0),vacias:a.vacias+(Number(x.vacias)||0),cambio:a.cambio+(Number(x.defectuosas)||0)}),{llenas:0,vacias:0,cambio:0});
+};
+window.renderFilasConciliacion = function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local';
+  const productos=ubicacion==='local'?['11','13','45','43.5']:['11','13','45'];
+  const estados=[['llenas','Llenas'],['vacias','Vacías'],['cambio','En cambio']];
+  const filas=[];
+  productos.forEach(pid=>{
+    const sys=concSistemaPorUbicacion(ubicacion,pid);
+    estados.forEach(([key,label])=>filas.push({producto_id:pid,estado:key,label,sistema:sys[key]||0}));
+  });
+  window.concStockCache.filas=filas;
+  body.innerHTML=filas.map((f,i)=>'<tr><td>'+f.producto_id+' kg</td><td>'+f.label+'</td><td style="text-align:center;font-weight:bold">'+f.sistema+'</td><td><input type="number" min="0" step="1" value="'+f.sistema+'" data-conc-index="'+i+'" style="width:110px"></td><td id="concDiff'+i+'" style="text-align:center;font-weight:bold">0</td></tr>').join('');
+  body.querySelectorAll('input[data-conc-index]').forEach(inp=>inp.addEventListener('input',()=>{
+    const i=Number(inp.dataset.concIndex), f=filas[i], val=Number(inp.value);
+    const diff=Number.isInteger(val)&&val>=0?val-f.sistema:NaN;
+    const cell=document.getElementById('concDiff'+i);
+    if(cell){cell.textContent=Number.isFinite(diff)?(diff>0?'+'+diff:String(diff)):'—';cell.style.color=diff===0?'#16a34a':diff>0?'#2563eb':'#dc2626';}
+    actualizarResumenConciliacion();
+  }));
+  actualizarResumenConciliacion();
+};
+window.actualizarResumenConciliacion = function(){
+  const body=document.getElementById('concTabla'), box=document.getElementById('concResumen');
+  if(!body||!box) return;
+  let conDif=0, faltan=0, sobran=0;
+  body.querySelectorAll('input[data-conc-index]').forEach((inp,i)=>{
+    const f=window.concStockCache.filas[i], n=Number(inp.value);
+    if(!Number.isInteger(n)||n<0){conDif++;return;}
+    const d=n-f.sistema;if(d!==0)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
+  });
+  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran+'</b>.';
+};
+window.guardarConciliacionStock = async function(){
+  const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
+  if(!sel||!body) return;
+  const ubicacion=sel.value||'local', responsable=document.getElementById('concResponsable')?.value.trim()||'';
+  const inputs=[...body.querySelectorAll('input[data-conc-index]')];
+  const filas=inputs.map(inp=>{
+    const f=window.concStockCache.filas[Number(inp.dataset.concIndex)], fisico=Number(inp.value);
+    return {...f,fisico,diferencia:fisico-f.sistema};
+  });
+  if(filas.some(f=>!Number.isInteger(f.fisico)||f.fisico<0)) return alert('Todos los conteos deben ser números enteros iguales o mayores a cero.');
+  const diferencias=filas.filter(f=>f.diferencia!==0);
+  const detalle=diferencias.length?diferencias.map(f=>f.producto_id+'kg '+f.estado+': sistema '+f.sistema+', físico '+f.fisico+', diferencia '+(f.diferencia>0?'+':'')+f.diferencia).join(' | '):'Sin diferencias: conteo coincide con sistema.';
+  if(!confirm('¿Guardar el conteo físico de '+(ubicacion==='local'?'Depósito local':'camioneta')+'?\n\n'+detalle+'\n\nEsto guarda el control, pero NO modifica el stock.')) return;
+  const ref='CONC_'+Date.now(), rep=ubicacion==='local'?'':decodeURIComponent(ubicacion.replace('camioneta:',''));
+  try{
+    for(const f of filas){
+      const obs=JSON.stringify({ubicacion:ubicacion==='local'?'deposito':'camioneta',responsable,estado:f.estado,sistema:f.sistema,fisico:f.fisico,diferencia:f.diferencia,detalle});
+      const r=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ref+'_'+f.producto_id.replace('.','_')+'_'+f.estado,tipo_mov:'conteo_fisico',producto_id:f.producto_id,repartidor_id:rep,llenas:f.estado==='llenas'?f.fisico:0,vacias:f.estado==='vacias'?f.fisico:0,defectuosas:f.estado==='cambio'?f.fisico:0,observaciones:obs,referencia_id:ref,fecha:new Date().toISOString()})});
+      const j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.error||'No se pudo guardar un renglón del conteo');
+    }
+    alert('Conteo guardado. Las existencias siguen sin cambios.');
+    await cargarHistorialConciliacion();
+  }catch(e){alert('Error guardando el conteo: '+e.message+'. Revisá el historial antes de repetir para evitar duplicados.');}
+};
+window.cargarHistorialConciliacion = async function(){
+  const cont=document.getElementById('concHistorial');if(!cont)return;
+  try{
+    const r=await fetch(API+'?table=movimientos_stock',{cache:'no-store'}),j=await r.json();
+    const items=(j.data||[]).filter(x=>x.tipo_mov==='conteo_fisico').slice(0,20);
+    if(!items.length){cont.innerHTML='<p style="color:#64748b;font-size:12px">Todavía no hay conteos guardados.</p>';return;}
+    const grupos={};items.forEach(x=>{const k=x.referencia_id||x.id;(grupos[k]??=[]).push(x);});
+    cont.innerHTML='<h4 style="margin-bottom:8px">Últimos conteos registrados</h4>'+Object.entries(grupos).slice(0,8).map(([k,arr])=>{
+      const d=new Date(arr[0].fecha||Date.now()), label=arr[0].repartidor_id?'Camioneta '+arr[0].repartidor_id:'Depósito local';
+      let dif=0;arr.forEach(x=>{try{if(Number(JSON.parse(x.observaciones||'{}').diferencia)!==0)dif++;}catch(e){}});
+      return '<div style="padding:8px;border:1px solid #d1d5db;border-radius:7px;margin:6px 0;font-size:12px"><b>'+label+'</b> · '+d.toLocaleString('es-UY')+' · '+dif+' diferencias · <span style="color:#64748b">'+k+'</span></div>';
+    }).join('');
+  }catch(e){cont.textContent='No se pudo cargar el historial.';}
+};
 
 </script>
 </body>
