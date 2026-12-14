@@ -196,8 +196,8 @@ try {
           let kilos_restantes = Number(body.kilos_restantes ?? body.kilos_en_uso ?? 0);
           if (!Number.isFinite(kilos_en_uso)) kilos_en_uso = 0;
           if (!Number.isFinite(kilos_restantes)) kilos_restantes = 0;
-          if (pid.includes('43')) {
-            if (!tieneKilos) { kilos_en_uso = 43.5; kilos_restantes = 43.5; }
+          if (pid === '43.5') {
+            if (!tieneKilos) { kilos_en_uso = 0; kilos_restantes = 0; }
             if (kilos_en_uso < 0 || kilos_en_uso > 43.5 || kilos_restantes < 0 || kilos_restantes > 43.5) {
               return res.status(400).json({ok:false,error:'Los kilos del tubo 43,5 deben estar entre 0 y 43,5.'});
             }
