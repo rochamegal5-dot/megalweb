@@ -930,7 +930,7 @@ function asegurarLeaflet(cb){
 }
 function crearMapa(id, lat, lng){
   // CORREGIDO: zoom 12 = Rocha ciudad entera, de ahi alejas y ves el mundo
-  const m=L.map(id).setView([lat,lng],12);
+  const m=L.map(id).setView([lat,lng],14);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
   return m;
 }
