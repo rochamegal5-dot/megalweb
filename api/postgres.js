@@ -165,6 +165,7 @@ try {
               INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
               SELECT ${pid},${trae},${nuevosVacios-llevaVacias},0,0,0,0
               WHERE ${llevaVacias}=0 AND ${llevaCambio}=0
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
               ON CONFLICT (producto_id) DO UPDATE
               SET llenas=COALESCE(deposito.llenas,0)+${trae},
                   vacias=COALESCE(deposito.vacias,0)-${llevaVacias}+${nuevosVacios},
@@ -482,6 +483,7 @@ try {
               FROM camion c CROSS JOIN cantidad_filas f
               WHERE f.n=1 AND COALESCE(c.llenas,0)>=${cantParaGuardar}
                 AND NOT EXISTS (SELECT 1 FROM ventas WHERE id=${vid})
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
             ),
             registrada AS (
               INSERT INTO ventas
@@ -552,7 +554,8 @@ try {
                 (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado)
               SELECT ${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoParaGuardar},${tipoParaGuardar},${pidRaw},${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente||'consumidor_final'},${body.modo||'retira'},${body.repartidor_id||''},${kilosVend||0},${body.origen||'mostrador'},${body.cliente_id||''},${cantLlenasRegistro},${cantVaciasRegistro},${cantCambioRegistro},${pagoParaGuardar},${body.estado||'Cobrado'}
               FROM estado
-              WHERE (
+              WHERE NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${'MOV_'+vid})
+                AND (
                 (${tipoParaGuardar} IN ('solo_gas','garrafa_completa','cambio_falla') AND COALESCE(estado.llenas,0)>=${cantParaGuardar})
                 OR (${tipoParaGuardar}='solo_envase_vacio' AND COALESCE(estado.vacias,0)>=${cantParaGuardar})
               )
