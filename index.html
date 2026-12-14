@@ -1863,12 +1863,7 @@ window.cargarTuboEnUso = async function(){
   }
 };
 
-window.cambiarTubo43 = async function(){
-  if(!confirm('¿Cambiar tubo vacío por uno lleno? Se pondrá en 43.5kg')) return;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion:'iniciar_tubo_43', producto_id:'43.5'})});
-  cargarTuboEnUso();
-};
-    
+
 
 
 
@@ -1881,33 +1876,6 @@ window.cambiarTabStock = function(tab){
 };
 
 
-window.ajustarStockAutomatico = async function({tipoVenta, kg, cantidad, prodId}){
-  try{
-    // Si es fraccionado, NO tocar stock acá, lo hace el backend en api/postgres.js
-    // Así no se descuenta 2 veces
-    if(tipoVenta==='fraccionado' || String(prodId||'').toUpperCase().startsWith('FRACC') || String(prodId||'')==='43.5'){
-      console.log('Fraccionado: descuento lo hace el backend, no acá');
-      return {ok:true, fracc:true};
-    }
-    const r=await fetch(API+'?table=deposito',{cache:'no-store'}); 
-    const dep=(await r.json()).data||[];
-    let item = dep.find(d=> String(d.producto_id)===String(kg) || String(d.producto_id)===String(prodId));
-    if(!item) return {ok:true};
-    let llenas=parseInt(item.llenas)||0, vacias=parseInt(item.vacias)||0, para_cambio=parseInt(item.para_cambio)||0;
-    if(tipoVenta==='solo_gas'){ llenas=Math.max(0,llenas-cantidad); vacias+=cantidad; }
-    else if(tipoVenta==='garrafa_completa'){ llenas=Math.max(0,llenas-cantidad); }
-    else if(tipoVenta==='solo_envase_vacio'){ vacias=Math.max(0,vacias-cantidad); }
-    else if(tipoVenta==='fallada'){ llenas=Math.max(0,llenas-cantidad); para_cambio+=cantidad; }
-    else { llenas=Math.max(0,llenas-cantidad); }
-    await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:item.producto_id, llenas, vacias, para_cambio, en_uso:item.en_uso||0, kilos_en_uso:item.kilos_en_uso||0, accion:'balance_inicial'})});
-    return {ok:true};
-  }catch(e){ console.error('ajustarStock error',e); return {ok:false}; }
-};
-    
-   
-
-
- 
 window.venderFraccionado = async function(k){
   k=Number(k);
   if(!Number.isFinite(k)||k<1||k>3) return alert('La recarga debe ser de 1 a 3 kg.');
