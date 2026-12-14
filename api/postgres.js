@@ -91,8 +91,9 @@ try {
       else if (table === 'gps_locations') {
         // Limpieza 48hs también al LEER, no solo al ESCRIBIR
         // Así aunque la camioneta esté apagada, nunca ves nada de más de 48hs
-        try { await sql`DELETE FROM gps_locations WHERE created_at IS NULL OR created_at < NOW() - INTERVAL '48 hours'`; } catch(e) {}
-        rows = (await sql`SELECT * FROM gps_locations ORDER BY created_at DESC LIMIT 5000`).rows;
+        try { await sql`DELETE FROM gps_locations WHERE created_at < NOW() - INTERVAL '48 hours'`; } catch(e) {}
+        // Mostrar el historial completo de las últimas 48 horas; los registros antiguos sin timestamp se conservan por seguridad.
+        rows = (await sql`SELECT * FROM gps_locations WHERE created_at IS NULL OR created_at >= NOW() - INTERVAL '48 hours' ORDER BY created_at DESC NULLS LAST, id DESC`).rows;
       }
       else if (table === 'puntos_ref') rows = (await sql`SELECT * FROM puntos_ref ORDER BY nombre`).rows;
       else if (table === 'finanzas') rows = (await sql`SELECT * FROM finanzas ORDER BY fecha DESC LIMIT 200`).rows;
@@ -682,7 +683,7 @@ try {
 
       if (table === 'gps_locations') {
         // CORREGIDO: acá faltaba el await sql`...`
-        await sql`DELETE FROM gps_locations WHERE created_at IS NULL OR created_at < NOW() - INTERVAL '48 hours'`;
+        await sql`DELETE FROM gps_locations WHERE created_at < NOW() - INTERVAL '48 hours'`;
         const lat = parseFloat(body.lat ?? body.latitude ?? 0) || 0;
         const lng = parseFloat(body.lng ?? body.longitude ?? 0) || 0;
         const vel = parseFloat(body.velocidad ?? body.speed ?? 0) || 0;
