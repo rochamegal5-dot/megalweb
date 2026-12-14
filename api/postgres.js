@@ -435,6 +435,85 @@ try {
           return res.status(200).json({ok:true,id:vid,fracc:true,kilos:kilosVend,restante:Number(fracc.rows[0].restante)});
         }
 
+        if (esApp) {
+          const rep=String(body.repartidor_id||'');
+          const tipoApp=String(body.tipo_venta||body.tipo||'');
+          const vaciasApp=parseInt(body.cantidad_vacias)||0;
+          const cambioApp=parseInt(body.cantidad_defectuosas)||0;
+          if(!['11','13','45'].includes(pidRaw)||!rep||!['intercambio','envase_gas','cambio_falla'].includes(tipoApp)||
+             !Number.isInteger(cantParaGuardar)||cantParaGuardar<1||
+             !Number.isInteger(vaciasApp)||vaciasApp<0||!Number.isInteger(cambioApp)||cambioApp<0||
+             (tipoApp==='intercambio'&&(vaciasApp!==cantParaGuardar||cambioApp!==0))||
+             (tipoApp==='envase_gas'&&(vaciasApp!==0||cambioApp!==0))||
+             (tipoApp==='cambio_falla'&&(vaciasApp!==0||cambioApp!==cantParaGuardar))) {
+            return res.status(400).json({ok:false,error:'Datos de venta de camioneta inválidos.'});
+          }
+          if(tipoApp==='cambio_falla'){ totalRegistro=0; fleteRegistro=0; }
+          const movId='MOV_'+vid;
+          const venta=await sql`
+            WITH bloqueo AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext(${rep} || '|' || ${pidRaw}))
+            ),
+            camion AS MATERIALIZED (
+              SELECT s.id,s.llenas,s.vacias,s.defectuosas
+              FROM stock_camioneta s,bloqueo
+              WHERE s.repartidor_id=${rep} AND s.producto_id=${pidRaw}
+              ORDER BY s.id
+              LIMIT 1
+              FOR UPDATE
+            ),
+            cantidad_filas AS MATERIALIZED (
+              SELECT COUNT(*)::int AS n
+              FROM stock_camioneta s,bloqueo
+              WHERE s.repartidor_id=${rep} AND s.producto_id=${pidRaw}
+            ),
+            valido AS MATERIALIZED (
+              SELECT c.id
+              FROM camion c CROSS JOIN cantidad_filas f
+              WHERE f.n=1 AND COALESCE(c.llenas,0)>=${cantParaGuardar}
+                AND NOT EXISTS (SELECT 1 FROM ventas WHERE id=${vid})
+            ),
+            registrada AS (
+              INSERT INTO ventas
+                (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado)
+              SELECT ${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoApp},${tipoApp},${pidRaw},${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente||'consumidor_final'},${body.modo||'reparto'},${rep},0,${body.origen||'app'},${body.cliente_id||''},${cantParaGuardar},${vaciasApp},${cambioApp},${pagoParaGuardar},${body.estado||'Cobrado'}
+              FROM valido
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            ),
+            actualizado AS (
+              UPDATE stock_camioneta s
+              SET llenas=COALESCE(s.llenas,0)-${cantParaGuardar},
+                  vacias=COALESCE(s.vacias,0)+${vaciasApp},
+                  defectuosas=COALESCE(s.defectuosas,0)+${cambioApp}
+              FROM valido v,registrada r
+              WHERE s.id=v.id
+              RETURNING s.llenas,s.vacias,s.defectuosas
+            ),
+            movimiento AS (
+              INSERT INTO movimientos_stock
+                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},'venta_app',${pidRaw},${rep},-${cantParaGuardar},${vaciasApp},${cambioApp},
+                ${'Venta APK: '+tipoApp},${vid},${fechaParaGuardar}
+              FROM actualizado
+              RETURNING id
+            ),
+            finanza AS (
+              INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+              SELECT CURRENT_DATE,'ingreso','Venta',${'Venta APK '+pidRaw},${totalRegistro},${pagoParaGuardar}
+              FROM actualizado WHERE ${totalRegistro}<>0
+              RETURNING id
+            )
+            SELECT llenas,vacias,defectuosas FROM actualizado
+          `;
+          if(!venta.rows.length){
+            const duplicada=await sql`SELECT id FROM ventas WHERE id=${vid}`;
+            if(duplicada.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
+            return res.status(409).json({ok:false,error:'Stock insuficiente en la camioneta o inventario duplicado. La venta no fue registrada.'});
+          }
+          return res.status(200).json({ok:true,id:vid,stock:venta.rows[0]});
+        }
+
         // La venta de mostrador mueve stock según lo que físicamente recibe el cliente.
         // La APK ya mueve stock_camioneta y no debe volver a descontar el depósito.
         if (esStockCilindro) {
