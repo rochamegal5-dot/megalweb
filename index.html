@@ -2305,7 +2305,7 @@ window.guardarVentaMostrador = async function(){
     // 1. ÚNICO descuento: lo hace el backend en /ventas
     const rVenta = await fetch(API_VENTAS + '?table=ventas', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', kilos:kg})
+      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', estado:(document.getElementById('vmPago')?.value==='fiado'?'Pendiente':'Cobrado'), kilos:kg})
     });
     const jVenta = await rVenta.json();
     console.log('VENTA', jVenta);
