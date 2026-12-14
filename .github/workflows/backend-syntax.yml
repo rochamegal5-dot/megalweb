@@ -1,0 +1,23 @@
+name: Backend syntax check
+
+on:
+  push:
+    branches:
+      - 'work/gps-reliability-*'
+  pull_request:
+    branches:
+      - 'work/gps-reliability-*'
+  workflow_dispatch:
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check API JavaScript syntax
+        run: |
+          set -e
+          find api -type f -name '*.js' -print0 | xargs -0 -n1 node --check
