@@ -51,4 +51,85 @@ FROM productos
 WHERE LOWER(COALESCE(tipo, 'gas')) = 'otro'
 ON CONFLICT (producto_id) DO NOTHING;
 
+
+-- Registra una venta de Otros y descuenta stock en una única transacción SQL.
+-- La llamada es idempotente por ventas.id: reintentar no vuelve a descontar.
+CREATE OR REPLACE FUNCTION registrar_venta_otro(
+  p_id TEXT,
+  p_fecha TIMESTAMP,
+  p_repartidor_id TEXT,
+  p_producto_id TEXT,
+  p_cliente_id TEXT,
+  p_cliente_nombre TEXT,
+  p_tipo_cliente TEXT,
+  p_cantidad INTEGER,
+  p_total DOUBLE PRECISION,
+  p_metodo_pago TEXT,
+  p_estado TEXT
+) RETURNS JSONB
+LANGUAGE plpgsql
+AS $
+DECLARE
+  v_stock INTEGER;
+BEGIN
+  IF COALESCE(p_id, '') = '' OR COALESCE(p_repartidor_id, '') = ''
+     OR COALESCE(p_producto_id, '') = '' OR COALESCE(p_cantidad, 0) <= 0 THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Datos de venta de Otros incompletos');
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM ventas WHERE id = p_id) THEN
+    RETURN jsonb_build_object('ok', true, 'duplicate', true);
+  END IF;
+
+  SELECT cantidad INTO v_stock
+  FROM stock_otros_repartidor
+  WHERE repartidor_id = p_repartidor_id AND producto_id = p_producto_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'No hay stock de este producto en la camioneta');
+  END IF;
+  IF v_stock < p_cantidad THEN
+    RETURN jsonb_build_object('ok', false, 'error', 'Stock insuficiente. Disponible: ' || v_stock);
+  END IF;
+
+  INSERT INTO ventas (
+    id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta,
+    producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente,
+    modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas,
+    cantidad_vacias, cantidad_defectuosas, metodo_pago, estado
+  ) VALUES (
+    p_id, COALESCE(p_fecha, NOW()), COALESCE(p_fecha, NOW()),
+    COALESCE(p_fecha, NOW())::date::text, COALESCE(p_fecha, NOW())::date::text,
+    'app', 'venta_otro', 'venta_otro', p_producto_id,
+    COALESCE(p_cliente_nombre, 'Cliente'), p_cantidad, COALESCE(p_total, 0),
+    0, COALESCE(p_metodo_pago, 'efectivo'), COALESCE(p_tipo_cliente, 'consumidor_final'),
+    'repartidor', p_repartidor_id, 0, 'app', COALESCE(p_cliente_id, ''),
+    p_cantidad, 0, 0, COALESCE(p_metodo_pago, 'efectivo'), COALESCE(p_estado, 'Cobrado')
+  );
+
+  UPDATE stock_otros_repartidor
+  SET cantidad = cantidad - p_cantidad, actualizado_en = NOW()
+  WHERE repartidor_id = p_repartidor_id AND producto_id = p_producto_id;
+
+  INSERT INTO movimientos_stock_otros (
+    id, tipo_mov, producto_id, repartidor_id, cantidad, referencia_id, observaciones, fecha
+  ) VALUES (
+    p_id || '_stock', 'venta', p_producto_id, p_repartidor_id, -p_cantidad,
+    p_id, 'Venta desde APK (operación atómica)', COALESCE(p_fecha, NOW())
+  ) ON CONFLICT (id) DO NOTHING;
+
+  INSERT INTO finanzas (fecha, tipo, categoria, descripcion, monto, metodo_pago)
+  VALUES (
+    COALESCE(p_fecha, NOW())::date, 'ingreso', 'Venta',
+    'Venta ' || p_producto_id, COALESCE(p_total, 0),
+    COALESCE(p_metodo_pago, 'efectivo')
+  );
+
+  RETURN jsonb_build_object(
+    'ok', true, 'duplicate', false, 'stock_restante', v_stock - p_cantidad
+  );
+END;
+$;
+
 COMMIT;
