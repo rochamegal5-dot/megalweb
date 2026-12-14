@@ -194,6 +194,12 @@ try {
 
       // === VENTAS ===
       if (table === 'ventas') {
+        if (body.tipo_venta === 'venta_otro' && (body.origen === 'app' || body.canal === 'app')) {
+          const fecha = body.fecha || body.fecha_hora || new Date().toISOString();
+          const operacion = await sql`SELECT registrar_venta_otro(${String(body.id || '')}, ${fecha}, ${String(body.repartidor_id || '')}, ${String(body.producto_id || '')}, ${String(body.cliente_id || '')}, ${String(body.cliente_nombre || body.cliente || 'Cliente')}, ${String(body.tipo_cliente || 'consumidor_final')}, ${parseInt(body.cantidad) || 0}, ${parseFloat(body.total) || 0}, ${String(body.metodo_pago || body.pago || 'efectivo')}, ${String(body.estado || 'Cobrado')}) AS result`;
+          const resultado = operacion.rows[0]?.result || { ok: false, error: 'No se pudo registrar la venta de Otros' };
+          return res.status(resultado.ok ? 200 : 409).json(resultado);
+        }
         const vid = body.id || 'v_' + Date.now();
         const pidRaw = String(body.producto_id || '');
         const pidU = pidRaw.toUpperCase();
