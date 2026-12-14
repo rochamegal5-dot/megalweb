@@ -203,6 +203,7 @@ try {
         const pagoParaGuardar = body.metodo_pago || body.pago || 'contado';
         const clienteNombreParaGuardar = body.cliente_nombre || body.cliente || 'Cliente';
         const esStockCilindro = !esApp && !esFracc && ['11','13','45'].includes(pidRaw);
+        if (!esApp && tipoParaGuardar === 'cambio_falla' && !['11','13','45'].includes(pidRaw)) return res.status(400).json({ ok: false, error: 'El cambio por falla solo admite garrafas de 11, 13 o tubos de 45 kg.' });
         let cantLlenasRegistro = parseInt(body.cantidad_llenas ?? body.cantidad) || 1;
         let cantVaciasRegistro = parseInt(body.cantidad_vacias) || 0;
         let cantCambioRegistro = parseInt(body.cantidad_defectuosas) || 0;
