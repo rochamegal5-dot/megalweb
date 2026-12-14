@@ -205,7 +205,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <input type="text" id="buscarProducto" oninput="filtrarProductos()" placeholder="Buscar código o nombre..." style="flex:1;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:white">
       <select id="filtroTipoProd" onchange="filtrarProductos()" style="padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white">
-        <option value="">Todos</option><option value="gas">GAS</option><option value="tubo">TUBO 43.5</option><option value="otro">OTROS</option>
+        <option value="">Todos</option><option value="gas">GAS</option><option value="tubo">TUBO 43.5 (SOLO LOCAL)</option><option value="otro">OTROS</option>
       </select>
     </div>
     <table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr style="background:#0f172a">
@@ -335,8 +335,8 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <button onclick="abrirModalIngresoRemito()" style="background:#0ea5e9;color:white;padding:10px 16px;border:none;border-radius:8px;font-weight:bold">🧾 Ingreso Remito</button>
     <button onclick="cargarStock()" style="background:#1f2937;color:#94a3b8;padding:10px 16px;border:none;border-radius:8px">🔄 Actualizar</button>
     <div style="margin-left:auto;display:flex;gap:8px">
-      <button id="btnStockGas" onclick="cambiarTabStock('gas')" style="background:#0ea5e9;color:white;padding:8px 14px;border:none;border-radius:8px;font-weight:bold">🔥 Gas 11/13/43.5/45</button>
-      <button id="btnStockTubo" onclick="cambiarTabStock('tubo')" style="background:#1f2937;color:#94a3b8;padding:8px 14px;border:none;border-radius:8px">🧪 Tubo 43.5 En Uso</button>
+      <button id="btnStockGas" onclick="cambiarTabStock('gas')" style="background:#0ea5e9;color:white;padding:8px 14px;border:none;border-radius:8px;font-weight:bold">🔥 Stock local: 11/13/45 + 43.5</button>
+      <button id="btnStockTubo" onclick="cambiarTabStock('tubo')" style="background:#1f2937;color:#94a3b8;padding:8px 14px;border:none;border-radius:8px">🧪 Tubo 43.5 En Uso (LOCAL)</button>
       <button id="btnStockOtros" onclick="cambiarTabStock('otros')" style="background:#1f2937;color:#94a3b8;padding:8px 14px;border:none;border-radius:8px">📦 Otros</button>
     </div>
   </div>
@@ -1725,12 +1725,12 @@ window.cargarStock = async function(){
         {producto_id:'11', llenas:0, vacias:0, para_cambio:0, en_uso:0, kilos_restantes:0},
         {producto_id:'13', llenas:0, vacias:0, para_cambio:0, en_uso:0, kilos_restantes:0},
         {producto_id:'45', llenas:0, vacias:0, para_cambio:0, en_uso:0, kilos_restantes:0},
-        {producto_id:'43.5', llenas:4, vacias:3, para_cambio:0, en_uso:1, kilos_restantes:43.5},
+        {producto_id:'43.5', llenas:0, vacias:0, para_cambio:0, en_uso:0, kilos_restantes:0},
       ];
     }
     window.depositoCache = dep;
 
-    // GAS incluye 11, 13, 45 y 43.5
+    // Stock del local: 11, 13, 45 y tubo 43.5. La APK filtra 11, 13 y 45 para camionetas.
     const gases = dep.filter(d=> ['11','13','45','43.5','43'].includes(String(d.producto_id)) || String(d.producto_id).includes('43'));
     const gasCards = document.getElementById('stockGasCards');
     const tablaGas = document.getElementById('tablaStockGas');
