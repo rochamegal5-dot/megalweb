@@ -404,7 +404,19 @@ try {
           return res.status(200).json({ok:true,id:vid,fracc:false,kilos:kilosVend,restante:null});
         }
 
-        await sql`INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${totalRegistro}, ${fleteRegistro}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'retira'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${cantLlenasRegistro}, ${cantVaciasRegistro}, ${cantCambioRegistro}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO UPDATE SET total=${totalRegistro}, estado=${body.estado||'Cobrado'}, metodo_pago=${pagoParaGuardar}, pago=${pagoParaGuardar}`;
+        const ventaGuardada = await sql`
+          WITH venta AS (
+            INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${totalRegistro}, ${fleteRegistro}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'retira'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${cantLlenasRegistro}, ${cantVaciasRegistro}, ${cantCambioRegistro}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO NOTHING RETURNING id
+          ),
+          finanza AS (
+            INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+            SELECT CURRENT_DATE,'ingreso','Venta',${'Venta '+pidRaw},${totalRegistro},${pagoParaGuardar}
+            FROM venta WHERE ${totalRegistro}<>0
+            RETURNING id
+          )
+          SELECT id FROM venta
+        `;
+        if (!ventaGuardada.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
 
         let restante = null;
 
@@ -413,9 +425,6 @@ try {
           const movVacias = tipoParaGuardar === 'solo_gas' ? cantParaGuardar : (tipoParaGuardar === 'solo_envase_vacio' ? -cantParaGuardar : 0);
           const movCambio = tipoParaGuardar === 'cambio_falla' ? cantParaGuardar : 0;
           await sql`INSERT INTO movimientos_stock (id, tipo_mov, producto_id, repartidor_id, llenas, vacias, defectuosas, observaciones, referencia_id, fecha) VALUES (${'MOV_'+vid}, 'venta_local', ${pidRaw}, '', ${movLlenas}, ${movVacias}, ${movCambio}, ${'Operación local: '+tipoParaGuardar}, ${vid}, ${fechaParaGuardar}) ON CONFLICT (id) DO NOTHING`;
-        }
-        if (totalRegistro !== 0) {
-          try { await sql`INSERT INTO finanzas (fecha, tipo, categoria, descripcion, monto, metodo_pago) VALUES (CURRENT_DATE,'ingreso','Venta',${'Venta ' + pidRaw},${totalRegistro},${pagoParaGuardar})`; } catch (e) {}
         }
         return res.status(200).json({ ok: true, id: vid, fracc: esFracc, kilos: kilosVend, restante });
       }
