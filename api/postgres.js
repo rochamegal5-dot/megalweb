@@ -91,8 +91,9 @@ try {
       else if (table === 'gps_locations') {
         // Limpieza 48hs también al LEER, no solo al ESCRIBIR
         // Así aunque la camioneta esté apagada, nunca ves nada de más de 48hs
-        try { await sql`DELETE FROM gps_locations WHERE created_at IS NULL OR created_at < NOW() - INTERVAL '48 hours'`; } catch(e) {}
-        rows = (await sql`SELECT * FROM gps_locations ORDER BY created_at DESC LIMIT 5000`).rows;
+        try { await sql`DELETE FROM gps_locations WHERE created_at < NOW() - INTERVAL '48 hours'`; } catch(e) {}
+        // Mostrar el historial completo de las últimas 48 horas; los registros antiguos sin timestamp se conservan por seguridad.
+        rows = (await sql`SELECT * FROM gps_locations WHERE created_at IS NULL OR created_at >= NOW() - INTERVAL '48 hours' ORDER BY created_at DESC NULLS LAST, id DESC`).rows;
       }
       else if (table === 'puntos_ref') rows = (await sql`SELECT * FROM puntos_ref ORDER BY nombre`).rows;
       else if (table === 'finanzas') rows = (await sql`SELECT * FROM finanzas ORDER BY fecha DESC LIMIT 200`).rows;
@@ -197,8 +198,7 @@ try {
         if (body.accion === 'transferir_camioneta') {
           const pid=String(body.producto_id||'');
           const rep=String(body.repartidor_id||'');
-          const tipo=String(body.tipo_mov||'');
-          const llenas=Number(body.llenas)||0;
+          const tipo=String(body.tipo_mov||'');          const llenas=Number(body.llenas)||0;
           const vacias=Number(body.vacias)||0;
           const defectuosas=Number(body.defectuosas)||0;
           const movId=String(body.movimiento_id||'');
@@ -397,8 +397,7 @@ try {
             actualizado AS (
               UPDATE ventas v
               SET estado='Cobrado',metodo_pago=${metodo},pago=${metodo},total=${total}
-              FROM pendiente p
-              WHERE v.id=p.id
+              FROM pendiente p              WHERE v.id=p.id
               RETURNING v.id,v.producto_id,v.cliente_nombre,v.total,v.metodo_pago
             ),
             finanza AS (
@@ -597,8 +596,7 @@ try {
                 (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado)
               SELECT ${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoParaGuardar},${tipoParaGuardar},${pidRaw},${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente||'consumidor_final'},${body.modo||'retira'},${body.repartidor_id||''},${kilosVend||0},${body.origen||'mostrador'},${body.cliente_id||''},${cantLlenasRegistro},${cantVaciasRegistro},${cantCambioRegistro},${pagoParaGuardar},${body.estado||'Cobrado'}
               FROM estado
-              WHERE NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${'MOV_'+vid})
-                AND (
+              WHERE NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${'MOV_'+vid})                AND (
                 (${tipoParaGuardar} IN ('solo_gas','garrafa_completa','cambio_falla') AND COALESCE(estado.llenas,0)>=${cantParaGuardar})
                 OR (${tipoParaGuardar}='solo_envase_vacio' AND COALESCE(estado.vacias,0)>=${cantParaGuardar})
               )
@@ -682,7 +680,7 @@ try {
 
       if (table === 'gps_locations') {
         // CORREGIDO: acá faltaba el await sql`...`
-        await sql`DELETE FROM gps_locations WHERE created_at IS NULL OR created_at < NOW() - INTERVAL '48 hours'`;
+        await sql`DELETE FROM gps_locations WHERE created_at < NOW() - INTERVAL '48 hours'`;
         const lat = parseFloat(body.lat ?? body.latitude ?? 0) || 0;
         const lng = parseFloat(body.lng ?? body.longitude ?? 0) || 0;
         const vel = parseFloat(body.velocidad ?? body.speed ?? 0) || 0;
