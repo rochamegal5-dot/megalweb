@@ -75,12 +75,8 @@ try {
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT ''`;
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS categoria TEXT DEFAULT ''`;
 
-    // CORREGIDO: antes decía FROM sin tabla
-    const c = await sql`SELECT COUNT(*) as c FROM deposito`;
-    if (parseInt(c.rows[0].c) === 0) {
-      // CORREGIDO: antes decía INSERT INTO sin tabla
-      await sql`INSERT INTO deposito (producto_id, llenas, vacias, kilos_en_uso, kilos_restantes) VALUES ('11',5,3,0,0),('13',8,5,0,0),('45',2,1,0,0),('43.5',0,0,43.5,43.5) ON CONFLICT (producto_id) DO NOTHING`;
-    }
+    // No crear stock ficticio automáticamente. Los módulos comerciales están en etapa de prueba
+    // y el balance inicial debe ser cargado explícitamente desde la web.
        if (req.method === 'GET') {
       let rows = [];
       if (table === '') rows = (await sql`SELECT * FROM deposito ORDER BY producto_id`).rows;
@@ -187,17 +183,7 @@ try {
           return res.status(400).json({ok:false,error:'No se permite reiniciar el tubo sin registrar el cambio físico y el remanente.'});
         }
         if (body.accion === 'venta_fraccionada') {
-          const k = Number(body.kilos);
-          if (!Number.isFinite(k) || k < 1 || k > 3) return res.status(400).json({ok:false,error:'La recarga fraccionada debe ser de 1 a 3 kg.'});
-          const actualizado = await sql`
-            UPDATE deposito
-            SET kilos_en_uso=kilos_en_uso-${k}, kilos_restantes=kilos_en_uso-${k}
-            WHERE producto_id='43.5' AND COALESCE(en_uso,0)=1
-              AND kilos_en_uso IS NOT NULL AND kilos_en_uso>=${k}
-            RETURNING kilos_en_uso
-          `;
-          if (!actualizado.rows.length) return res.status(409).json({ok:false,error:'No hay un tubo 43,5 kg en uso con gas suficiente.'});
-          return res.status(200).json({ok:true,restante:Number(actualizado.rows[0].kilos_en_uso),fracc:true});
+          return res.status(400).json({ok:false,error:'La recarga debe registrarse desde ventas para guardar venta y consumo de gas en una sola operación.'});
         }
         if (body.accion === 'balance_inicial' || body.producto_id) {
           const pid = String(body.producto_id || '');
