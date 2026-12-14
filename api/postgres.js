@@ -142,6 +142,60 @@ try {
 
       // === DEPOSITO ===
       if (table === 'deposito') {
+        if (body.accion === 'ingreso_remito') {
+          const pid=String(body.producto_id||'');
+          const trae=Number(body.trae_llenas)||0;
+          const nuevosCompletos=Number(body.nuevos_completos)||0;
+          const nuevosVacios=Number(body.nuevos_vacios)||0;
+          const llevaVacias=Number(body.lleva_vacias)||0;
+          const llevaCambio=Number(body.lleva_cambio)||0;
+          const movId=String(body.movimiento_id||'');
+          const enteros=[trae,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio];
+          if(!['11','13','45','43.5'].includes(pid)||!movId||enteros.some(n=>!Number.isInteger(n)||n<0)) {
+            return res.status(400).json({ok:false,error:'Datos de remito inválidos.'});
+          }
+          if(nuevosCompletos>trae||trae-nuevosCompletos!==llevaVacias+llevaCambio||enteros.every(n=>n===0)) {
+            return res.status(400).json({ok:false,error:'El remito no está equilibrado o no contiene movimientos.'});
+          }
+          const proveedor=String(body.proveedor||'Proveedor');
+          const numero=String(body.numero||'S/N');
+          const obs='Proveedor: '+proveedor+'; Remito: '+numero+'; Compra completa: '+nuevosCompletos+'; Compra envase vacío: '+nuevosVacios+'; Recargas: '+(trae-nuevosCompletos)+'; Retira vacías: '+llevaVacias+'; Retira cambios: '+llevaCambio;
+          const mov=await sql`
+            WITH base AS (
+              INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
+              VALUES (${pid},0,0,0,0,0,0)
+              ON CONFLICT (producto_id) DO NOTHING
+              RETURNING producto_id
+            ),
+            actualizado AS (
+              UPDATE deposito d
+              SET llenas=COALESCE(d.llenas,0)+${trae},
+                  vacias=COALESCE(d.vacias,0)-${llevaVacias}+${nuevosVacios},
+                  para_cambio=COALESCE(d.para_cambio,0)-${llevaCambio}
+              WHERE d.producto_id=${pid}
+                AND COALESCE(d.vacias,0)>=${llevaVacias}
+                AND COALESCE(d.para_cambio,0)>=${llevaCambio}
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
+              RETURNING d.llenas,d.vacias,d.para_cambio
+            ),
+            registrado AS (
+              INSERT INTO movimientos_stock
+                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},'ingreso_remito',${pid},'',${trae},${nuevosVacios-llevaVacias},-${llevaCambio},${obs},${numero},NOW()
+              FROM actualizado
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            )
+            SELECT llenas,vacias,para_cambio FROM actualizado
+          `;
+          if(!mov.rows.length) {
+            const duplicada=await sql`SELECT id FROM movimientos_stock WHERE id=${movId}`;
+            if(duplicada.rows.length) return res.status(200).json({ok:true,duplicada:true});
+            return res.status(409).json({ok:false,error:'Stock insuficiente para retirar vacías/cambios o no se pudo aplicar el remito.'});
+          }
+          const m=mov.rows[0];
+          return res.status(200).json({ok:true,llenas:m.llenas,vacias:m.vacias,para_cambio:m.para_cambio});
+        }
         if (body.accion === 'cambiar_tubo_43') {
           const movId = 'MOV_TUBO43_' + Date.now();
           // Un solo statement: bloquea el balance, cambia unidades y gas, y registra el remanente perdido.
