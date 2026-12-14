@@ -187,13 +187,16 @@ try {
           return res.status(400).json({ok:false,error:'No se permite reiniciar el tubo sin registrar el cambio físico y el remanente.'});
         }
         if (body.accion === 'venta_fraccionada') {
-          const k = parseFloat(body.kilos) || 1;
-          const dep = await sql`SELECT kilos_en_uso FROM deposito WHERE producto_id='43.5'`;
-          let actual = parseFloat(dep.rows[0]?.kilos_en_uso);
-          if (isNaN(actual)) actual = 43.5;
-          const nuevo = Math.max(0, actual - k);
-          await sql`UPDATE deposito SET kilos_en_uso=${nuevo}, kilos_restantes=${nuevo} WHERE producto_id='43.5'`;
-          return res.status(200).json({ ok: true, restante: nuevo, fracc: true });
+          const k = Number(body.kilos);
+          if (!Number.isFinite(k) || k < 1 || k > 3) return res.status(400).json({ok:false,error:'La recarga fraccionada debe ser de 1 a 3 kg.'});
+          const dep = await sql`SELECT kilos_en_uso, en_uso FROM deposito WHERE producto_id='43.5'`;
+          const actual = Number(dep.rows[0]?.kilos_en_uso);
+          if (!dep.rows.length || Number(dep.rows[0]?.en_uso)!==1 || !Number.isFinite(actual) || actual < k) {
+            return res.status(409).json({ok:false,error:'No hay un tubo 43,5 kg en uso con gas suficiente.'});
+          }
+          const nuevo = actual-k;
+          await sql`UPDATE deposito SET kilos_en_uso=${nuevo}, kilos_restantes=${nuevo} WHERE producto_id='43.5' AND en_uso=1 AND kilos_en_uso>=${k}`;
+          return res.status(200).json({ok:true,restante:nuevo,fracc:true});
         }
         if (body.accion === 'balance_inicial' || body.producto_id) {
           const pid = String(body.producto_id || '');
@@ -246,6 +249,51 @@ try {
         let totalRegistro = parseFloat(body.total) || 0;
         let fleteRegistro = parseFloat(body.flete) || 0;
 
+        if (esFracc) {
+          if (!Number.isFinite(kilosVend) || kilosVend < 1 || kilosVend > 3) {
+            return res.status(400).json({ok:false,error:'La recarga fraccionada debe ser de 1 a 3 kg.'});
+          }
+          const existente = await sql`SELECT id FROM ventas WHERE id=${vid}`;
+          if (existente.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
+          const fracc = await sql`
+            WITH tubo AS MATERIALIZED (
+              SELECT kilos_en_uso
+              FROM deposito
+              WHERE producto_id='43.5' AND COALESCE(en_uso,0)=1
+              FOR UPDATE
+            ),
+            venta AS (
+              INSERT INTO ventas
+                (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado)
+              SELECT ${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoParaGuardar},${tipoParaGuardar},${pidRaw || 'FRACCIONADO'},${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente || 'consumidor_final'},${body.modo || 'retira'},${body.repartidor_id || ''},${kilosVend},${body.origen || 'mostrador'},${body.cliente_id || ''},0,0,0,${pagoParaGuardar},${body.estado || 'Cobrado'}
+              FROM tubo WHERE tubo.kilos_en_uso >= ${kilosVend}
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            ),
+            descuento AS (
+              UPDATE deposito d
+              SET kilos_en_uso=tubo.kilos_en_uso-${kilosVend},
+                  kilos_restantes=tubo.kilos_en_uso-${kilosVend}
+              FROM tubo, venta
+              WHERE d.producto_id='43.5' AND d.en_uso=1
+              RETURNING d.kilos_en_uso
+            ),
+            finanza AS (
+              INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+              SELECT CURRENT_DATE,'ingreso','Venta',${'Venta fraccionada '+pidRaw},${totalRegistro},${pagoParaGuardar}
+              FROM descuento WHERE ${totalRegistro} <> 0
+              RETURNING id
+            )
+            SELECT kilos_en_uso AS restante FROM descuento
+          `;
+          if (!fracc.rows.length) {
+            const duplicada = await sql`SELECT id FROM ventas WHERE id=${vid}`;
+            if (duplicada.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
+            return res.status(409).json({ok:false,error:'Gas insuficiente o no hay un tubo 43,5 kg marcado en uso. La venta no fue registrada.'});
+          }
+          return res.status(200).json({ok:true,id:vid,fracc:true,kilos:kilosVend,restante:Number(fracc.rows[0].restante)});
+        }
+
         // La venta de mostrador mueve stock según lo que físicamente recibe el cliente.
         // La APK ya mueve stock_camioneta y no debe volver a descontar el depósito.
         if (esStockCilindro) {
@@ -274,14 +322,6 @@ try {
         await sql`INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${totalRegistro}, ${fleteRegistro}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'retira'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${cantLlenasRegistro}, ${cantVaciasRegistro}, ${cantCambioRegistro}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO UPDATE SET total=${totalRegistro}, estado=${body.estado||'Cobrado'}, metodo_pago=${pagoParaGuardar}, pago=${pagoParaGuardar}`;
 
         let restante = null;
-        if (esFracc) {
-          const dep = await sql`SELECT kilos_en_uso FROM deposito WHERE producto_id='43.5'`;
-          let actual = parseFloat(dep.rows[0]?.kilos_en_uso);
-          if (isNaN(actual)) actual = 43.5;
-          if (actual < kilosVend) return res.status(409).json({ ok: false, error: 'Gas fraccionado insuficiente.' });
-          restante = actual - kilosVend;
-          await sql`UPDATE deposito SET kilos_en_uso=${restante}, kilos_restantes=${restante} WHERE producto_id='43.5'`;
-        }
 
         if (esStockCilindro) {
           const movLlenas = tipoParaGuardar === 'solo_envase_vacio' ? 0 : -cantParaGuardar;
