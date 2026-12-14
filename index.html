@@ -2295,6 +2295,7 @@ window.guardarVentaMostrador = async function(){
     });
     const jVenta = await rVenta.json();
     console.log('VENTA', jVenta);
+    if(!rVenta.ok || jVenta.ok===false) throw new Error(jVenta.error || 'No se pudo registrar la venta ni actualizar el stock.');
 
     // 2. NO llamar a ajustarStockAutomatico para fraccionado, el backend ya descontó
     // Si es 11/13/45, el backend también ya descontó llenas/vacias, por eso lo sacamos
