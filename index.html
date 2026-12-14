@@ -412,8 +412,8 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       <div id="camposBalance43" class="hidden" style="background:#1e293b;padding:12px;border:1px solid #f59e0b;border-radius:8px;display:none">
         <b style="font-size:12px;color:#f59e0b">Control exclusivo del tubo de 43,5 kg</b>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-          <div><label style="font-size:11px">Tubos en uso (máximo 1)</label><input type="number" id="ingInicialEnUso" value="1" min="0" max="1" step="1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
-          <div><label style="font-size:11px">Kilos restantes en el tubo en uso</label><input type="number" id="ingInicialKilos" value="43.5" min="0" max="43.5" step="0.1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+          <div><label style="font-size:11px">Tubos en uso (máximo 1)</label><input type="number" id="ingInicialEnUso" value="0" min="0" max="1" step="1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+          <div><label style="font-size:11px">Kilos restantes en el tubo en uso</label><input type="number" id="ingInicialKilos" value="0" min="0" max="43.5" step="0.1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         </div>
         <small style="color:#cbd5e1">Si no hay tubo en uso, indicá 0 y 0 kg. No se inventa gas disponible.</small>
       </div>
@@ -1950,7 +1950,28 @@ window.cambiarTubo43 = async function(){
   }catch(e){alert('Error al cambiar el tubo: '+e.message);}
 };
 
-function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; mostrarCamposBalance43(); document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
+async function abrirModalIngresoInicial(prodId){
+  const sel=document.getElementById('ingInicialProd');
+  if(prodId) sel.value=String(prodId);
+  const pid=sel.value;
+  try{
+    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+    const j=await r.json();
+    if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo leer el balance actual.');
+    const actual=(j.data||[]).find(x=>String(x.producto_id)===pid);
+    document.getElementById('ingInicialLlenas').value=actual?.llenas??0;
+    document.getElementById('ingInicialVacias').value=actual?.vacias??0;
+    document.getElementById('ingInicialCambio').value=actual?.para_cambio??0;
+    document.getElementById('ingInicialEnUso').value=actual?.en_uso??0;
+    document.getElementById('ingInicialKilos').value=actual?(actual.kilos_en_uso??actual.kilos_restantes??0):0;
+  }catch(e){
+    alert('No se pudo cargar el balance actual: '+e.message);
+    return;
+  }
+  mostrarCamposBalance43();
+  document.getElementById('modalIngresoInicial').classList.remove('hidden');
+  document.getElementById('modalIngresoInicial').style.display='flex';
+}
 function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
 function mostrarCamposBalance43(){
   const es43=document.getElementById('ingInicialProd')?.value==='43.5';
