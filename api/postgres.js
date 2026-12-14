@@ -343,26 +343,69 @@ try {
         // La venta de mostrador mueve stock según lo que físicamente recibe el cliente.
         // La APK ya mueve stock_camioneta y no debe volver a descontar el depósito.
         if (esStockCilindro) {
-          const existente = await sql`SELECT id FROM ventas WHERE id=${vid}`;
-          if (existente.rows.length) return res.status(200).json({ ok: true, id: vid, duplicada: true });
-          let actualizado;
-          if (tipoParaGuardar === 'solo_gas') {
-            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar}, vacias=COALESCE(vacias,0)+${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
-            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = cantParaGuardar; cantCambioRegistro = 0;
-          } else if (tipoParaGuardar === 'garrafa_completa') {
-            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
-            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = 0; cantCambioRegistro = 0;
-          } else if (tipoParaGuardar === 'solo_envase_vacio') {
-            actualizado = await sql`UPDATE deposito SET vacias=COALESCE(vacias,0)-${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(vacias,0)>=${cantParaGuardar} RETURNING producto_id`;
-            cantLlenasRegistro = 0; cantVaciasRegistro = 0; cantCambioRegistro = 0;
-          } else if (tipoParaGuardar === 'cambio_falla') {
-            actualizado = await sql`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantParaGuardar}, para_cambio=COALESCE(para_cambio,0)+${cantParaGuardar} WHERE producto_id=${pidRaw} AND COALESCE(llenas,0)>=${cantParaGuardar} RETURNING producto_id`;
-            cantLlenasRegistro = cantParaGuardar; cantVaciasRegistro = 0; cantCambioRegistro = cantParaGuardar;
-            totalRegistro = 0; fleteRegistro = 0;
-          } else {
-            return res.status(400).json({ ok: false, error: 'Tipo de operación de stock no reconocido.' });
+          if (!['solo_gas','garrafa_completa','solo_envase_vacio','cambio_falla'].includes(tipoParaGuardar)) {
+            return res.status(400).json({ok:false,error:'Tipo de operación de stock no reconocido.'});
           }
-          if (!actualizado.rows.length) return res.status(409).json({ ok: false, error: 'Stock insuficiente o producto sin registro en depósito.' });
+          if (tipoParaGuardar === 'cambio_falla') {
+            totalRegistro = 0;
+            fleteRegistro = 0;
+          }
+          cantLlenasRegistro = tipoParaGuardar === 'solo_envase_vacio' ? 0 : cantParaGuardar;
+          cantVaciasRegistro = tipoParaGuardar === 'solo_gas' ? cantParaGuardar : 0;
+          cantCambioRegistro = tipoParaGuardar === 'cambio_falla' ? cantParaGuardar : 0;
+          const movLlenas = tipoParaGuardar === 'solo_envase_vacio' ? 0 : -cantParaGuardar;
+          const movVacias = tipoParaGuardar === 'solo_gas' ? cantParaGuardar : (tipoParaGuardar === 'solo_envase_vacio' ? -cantParaGuardar : 0);
+          const movCambio = tipoParaGuardar === 'cambio_falla' ? cantParaGuardar : 0;
+          const guardada = await sql`
+            WITH estado AS MATERIALIZED (
+              SELECT producto_id,llenas,vacias,para_cambio
+              FROM deposito
+              WHERE producto_id=${pidRaw}
+              FOR UPDATE
+            ),
+            venta AS (
+              INSERT INTO ventas
+                (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado)
+              SELECT ${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoParaGuardar},${tipoParaGuardar},${pidRaw},${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente||'consumidor_final'},${body.modo||'retira'},${body.repartidor_id||''},${kilosVend||0},${body.origen||'mostrador'},${body.cliente_id||''},${cantLlenasRegistro},${cantVaciasRegistro},${cantCambioRegistro},${pagoParaGuardar},${body.estado||'Cobrado'}
+              FROM estado
+              WHERE (
+                (${tipoParaGuardar} IN ('solo_gas','garrafa_completa','cambio_falla') AND COALESCE(estado.llenas,0)>=${cantParaGuardar})
+                OR (${tipoParaGuardar}='solo_envase_vacio' AND COALESCE(estado.vacias,0)>=${cantParaGuardar})
+              )
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            ),
+            actualizado AS (
+              UPDATE deposito d
+              SET llenas=COALESCE(d.llenas,0)-CASE WHEN ${tipoParaGuardar}='solo_envase_vacio' THEN 0 ELSE ${cantParaGuardar} END,
+                  vacias=COALESCE(d.vacias,0)+CASE WHEN ${tipoParaGuardar}='solo_gas' THEN ${cantParaGuardar} WHEN ${tipoParaGuardar}='solo_envase_vacio' THEN -${cantParaGuardar} ELSE 0 END,
+                  para_cambio=COALESCE(d.para_cambio,0)+CASE WHEN ${tipoParaGuardar}='cambio_falla' THEN ${cantParaGuardar} ELSE 0 END
+              FROM estado,venta
+              WHERE d.producto_id=${pidRaw}
+              RETURNING d.producto_id
+            ),
+            movimiento AS (
+              INSERT INTO movimientos_stock
+                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${'MOV_'+vid},'venta_local',${pidRaw},'',${movLlenas},${movVacias},${movCambio},${'Operación local: '+tipoParaGuardar},${vid},${fechaParaGuardar}
+              FROM actualizado
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            ),
+            finanza AS (
+              INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+              SELECT CURRENT_DATE,'ingreso','Venta',${'Venta '+pidRaw},${totalRegistro},${pagoParaGuardar}
+              FROM actualizado WHERE ${totalRegistro}<>0
+              RETURNING id
+            )
+            SELECT producto_id FROM actualizado
+          `;
+          if (!guardada.rows.length) {
+            const duplicada=await sql`SELECT id FROM ventas WHERE id=${vid}`;
+            if(duplicada.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
+            return res.status(409).json({ok:false,error:'Stock insuficiente o producto sin balance en depósito. La venta no fue registrada.'});
+          }
+          return res.status(200).json({ok:true,id:vid,fracc:false,kilos:kilosVend,restante:null});
         }
 
         await sql`INSERT INTO ventas (id, fecha, fecha_hora, fecha_local, hoy, canal, tipo, tipo_venta, producto_id, cliente_nombre, cantidad, total, flete, pago, tipo_cliente, modo, repartidor_id, kilos, origen, cliente_id, cantidad_llenas, cantidad_vacias, cantidad_defectuosas, metodo_pago, estado) VALUES (${vid}, ${fechaParaGuardar}, ${fechaParaGuardar}, ${fechaLocalParaGuardar}, ${hoyParaGuardar}, ${canalParaGuardar}, ${tipoParaGuardar}, ${tipoParaGuardar}, ${pidRaw || '13'}, ${clienteNombreParaGuardar}, ${cantParaGuardar}, ${totalRegistro}, ${fleteRegistro}, ${pagoParaGuardar}, ${body.tipo_cliente || 'consumidor_final'}, ${body.modo || 'retira'}, ${body.repartidor_id || ''}, ${kilosVend || 0}, ${body.origen || 'mostrador'}, ${body.cliente_id || ''}, ${cantLlenasRegistro}, ${cantVaciasRegistro}, ${cantCambioRegistro}, ${pagoParaGuardar}, ${body.estado || 'Cobrado'}) ON CONFLICT (id) DO UPDATE SET total=${totalRegistro}, estado=${body.estado||'Cobrado'}, metodo_pago=${pagoParaGuardar}, pago=${pagoParaGuardar}`;
