@@ -1827,7 +1827,7 @@ window.cargarTuboEnUso = async function(){
     const llenas = Math.max(0,parseInt(tubo.llenas)||0), vacias = Math.max(0,parseInt(tubo.vacias)||0), enUso = Math.max(0,parseInt(tubo.en_uso)||0);
     const usado = Math.max(0,43.5-kilosRest);
     const porc = Math.max(0,Math.min(100,(kilosRest/43.5*100))).toFixed(1);
-    const puedeCambiar = kilosRest <= 6.5 && llenas > 0 && enUso >= 1;
+    const puedeCambiar = kilosRest <= 6.5 && llenas > 0 && enUso === 1;
     const casiVacio = kilosRest <= 2;
     tuboDiv.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -1957,7 +1957,7 @@ async function guardarIngresoInicial(){
     kilos_restantes=Number(document.getElementById('ingInicialKilos')?.value);
     if(!Number.isInteger(en_uso)||en_uso<0||en_uso>1) return alert('Debe haber 0 o 1 tubo en uso.');
     if(!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5) return alert('Los kilos restantes deben estar entre 0 y 43,5.');
-    if((en_uso===0&&kilos_restantes!==0)||(en_uso===1&&kilos_restantes<=0)) return alert('Si no hay tubo en uso, los kilos deben ser 0; si hay uno, ingresá los kilos reales.');
+    if(en_uso===0&&kilos_restantes!==0) return alert('Si no hay tubo en uso, los kilos deben ser 0.');
   }
   const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
   const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
