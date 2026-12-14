@@ -372,12 +372,6 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   </table>
 </div>
  
-<!-- MODAL INGRESO INICIAL -->
-<div id="modalIngresoInicial" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000000aa;z-index:9999;display:flex;align-items:center;justify-content:center">
-  <div class="card" style="width:90%;max-width:500px">
-    <h3>📥 Ingreso Inicial / Balance</h3>
-    <div style="display:grid;gap:12px;margin-top:16px">
-      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre</option></select></div>
 <!-- CONCILIACION FISICA WEB - NO MODIFICA EXISTENCIAS -->
 <div id="panelConciliacionStock" class="card hidden" style="margin-top:16px;border:2px solid #7c3aed">
   <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap">
@@ -401,6 +395,14 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   </div>
   <div id="concHistorial" style="margin-top:16px"></div>
 </div>
+
+
+<!-- MODAL INGRESO INICIAL -->
+<div id="modalIngresoInicial" class="hidden" style="position:fixed;top:0;left:0;width:100%;height:100%;background:#000000aa;z-index:9999;display:flex;align-items:center;justify-content:center">
+  <div class="card" style="width:90%;max-width:500px">
+    <h3>📥 Ingreso Inicial / Balance</h3>
+    <div style="display:grid;gap:12px;margin-top:16px">
+      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre</option></select></div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Llenas</label><input type="number" id="ingInicialLlenas" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
