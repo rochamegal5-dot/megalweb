@@ -2838,11 +2838,11 @@ window.abrirConciliacionStock = async function(){
   const panel=document.getElementById('panelConciliacionStock');
   if(!panel) return;
   panel.classList.remove('hidden');
-  await cargarDatosConciliacion();
+  await cargarDatosConciliacionStock();
   panel.scrollIntoView({behavior:'smooth',block:'start'});
 };
 window.cerrarConciliacionStock = function(){ document.getElementById('panelConciliacionStock')?.classList.add('hidden'); };
-window.cargarDatosConciliacion = async function(){
+window.cargarDatosConciliacionStock = async function(){
   const resumen=document.getElementById('concResumen');
   try{
     const [rd,rc]=await Promise.all([
@@ -2854,56 +2854,67 @@ window.cargarDatosConciliacion = async function(){
     window.concStockCache.deposito=jd.data||[];
     window.concStockCache.camionetas=jc.data||[];
     const sel=document.getElementById('concUbicacion');
+    if(!sel) return;
     const actual=sel.value;
     const reps=[...new Set(window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim()).filter(Boolean))];
     sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>'<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+x.replace(/[&<>"']/g,'')+'</option>').join('');
     if([...sel.options].some(o=>o.value===actual)) sel.value=actual;
-    renderFilasConciliacion();
-    await cargarHistorialConciliacion();
+    renderFilasConciliacionStock();
+    await cargarHistorialConciliacionStock();
   }catch(e){ if(resumen) resumen.textContent='Error al cargar stock: '+e.message; console.error('conciliación',e); }
 };
 window.concSistemaPorUbicacion = function(ubicacion,pid){
   const cache=window.concStockCache;
   if(ubicacion==='local'){
     const d=cache.deposito.find(x=>String(x.producto_id)===pid)||{};
+    if(pid==='43.5') return {kilos:Number(d.kilos_restantes ?? d.kilos_en_uso)||0};
     return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,cambio:Number(d.para_cambio)||0};
   }
   const rep=decodeURIComponent(String(ubicacion).replace('camioneta:',''));
   const items=cache.camionetas.filter(x=>String(x.repartidor_id||'')===rep&&String(x.producto_id)===pid);
   return items.reduce((a,x)=>({llenas:a.llenas+(Number(x.llenas)||0),vacias:a.vacias+(Number(x.vacias)||0),cambio:a.cambio+(Number(x.defectuosas)||0)}),{llenas:0,vacias:0,cambio:0});
 };
-window.renderFilasConciliacion = function(){
+window.renderFilasConciliacionStock = function(){
   const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
   if(!sel||!body) return;
   const ubicacion=sel.value||'local';
-  const productos=ubicacion==='local'?['11','13','45','43.5']:['11','13','45'];
+  const productos=ubicacion==='local'?['11','13','45']:['11','13','45'];
   const estados=[['llenas','Llenas'],['vacias','Vacías'],['cambio','En cambio']];
   const filas=[];
   productos.forEach(pid=>{
     const sys=concSistemaPorUbicacion(ubicacion,pid);
-    estados.forEach(([key,label])=>filas.push({producto_id:pid,estado:key,label,sistema:sys[key]||0}));
+    estados.forEach(([key,label])=>filas.push({producto_id:pid,estado:key,label,sistema:sys[key]||0,unidad:'envases'}));
   });
+  if(ubicacion==='local'){
+    const sys=concSistemaPorUbicacion('local','43.5');
+    filas.push({producto_id:'43.5',estado:'kilos',label:'Gas restante en tubo (kg)',sistema:sys.kilos||0,unidad:'kg'});
+  }
   window.concStockCache.filas=filas;
-  body.innerHTML=filas.map((f,i)=>'<tr><td>'+f.producto_id+' kg</td><td>'+f.label+'</td><td style="text-align:center;font-weight:bold">'+f.sistema+'</td><td><input type="number" min="0" step="1" value="'+f.sistema+'" data-conc-index="'+i+'" style="width:110px"></td><td id="concDiff'+i+'" style="text-align:center;font-weight:bold">0</td></tr>').join('');
+  body.innerHTML=filas.map((f,i)=>{
+    const step=f.unidad==='kg'?'0.1':'1';
+    const value=f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema;
+    return '<tr><td>'+f.producto_id+' kg</td><td>'+f.label+'</td><td style="text-align:center;font-weight:bold">'+(f.unidad==='kg'?Number(f.sistema).toFixed(1):f.sistema)+'</td><td><input type="number" min="0" step="'+step+'" value="'+value+'" data-conc-index="'+i+'" style="width:110px"></td><td id="concDiff'+i+'" style="text-align:center;font-weight:bold">0</td></tr>';
+  }).join('');
   body.querySelectorAll('input[data-conc-index]').forEach(inp=>inp.addEventListener('input',()=>{
     const i=Number(inp.dataset.concIndex), f=filas[i], val=Number(inp.value);
-    const diff=Number.isInteger(val)&&val>=0?val-f.sistema:NaN;
+    const valido=Number.isFinite(val)&&val>=0&&(f.unidad==='kg'||Number.isInteger(val));
+    const diff=valido?val-f.sistema:NaN;
     const cell=document.getElementById('concDiff'+i);
-    if(cell){cell.textContent=Number.isFinite(diff)?(diff>0?'+'+diff:String(diff)):'—';cell.style.color=diff===0?'#16a34a':diff>0?'#2563eb':'#dc2626';}
-    actualizarResumenConciliacion();
+    if(cell){cell.textContent=Number.isFinite(diff)?(diff>0?'+'+(f.unidad==='kg'?diff.toFixed(1):diff):String(f.unidad==='kg'?diff.toFixed(1):diff)):'—';cell.style.color=diff===0?'#16a34a':diff>0?'#2563eb':'#dc2626';}
+    actualizarResumenConciliacionStock();
   }));
-  actualizarResumenConciliacion();
+  actualizarResumenConciliacionStock();
 };
-window.actualizarResumenConciliacion = function(){
+window.actualizarResumenConciliacionStock = function(){
   const body=document.getElementById('concTabla'), box=document.getElementById('concResumen');
   if(!body||!box) return;
   let conDif=0, faltan=0, sobran=0;
   body.querySelectorAll('input[data-conc-index]').forEach((inp,i)=>{
     const f=window.concStockCache.filas[i], n=Number(inp.value);
-    if(!Number.isInteger(n)||n<0){conDif++;return;}
-    const d=n-f.sistema;if(d!==0)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
+    if(!Number.isFinite(n)||n<0||(f.unidad!=='kg'&&!Number.isInteger(n))){conDif++;return;}
+    const d=n-f.sistema;if(Math.abs(d)>0.0001)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
   });
-  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran+'</b>.';
+  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan.toFixed(1)+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran.toFixed(1)+'</b>. En 43,5 kg se comparan kilos restantes, no cantidad de envases.';
 };
 window.guardarConciliacionStock = async function(){
   const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
@@ -2914,31 +2925,31 @@ window.guardarConciliacionStock = async function(){
     const f=window.concStockCache.filas[Number(inp.dataset.concIndex)], fisico=Number(inp.value);
     return {...f,fisico,diferencia:fisico-f.sistema};
   });
-  if(filas.some(f=>!Number.isInteger(f.fisico)||f.fisico<0)) return alert('Todos los conteos deben ser números enteros iguales o mayores a cero.');
-  const diferencias=filas.filter(f=>f.diferencia!==0);
+  if(filas.some(f=>!Number.isFinite(f.fisico)||f.fisico<0||(f.unidad!=='kg'&&!Number.isInteger(f.fisico)))) return alert('Los envases deben ser números enteros y los kilos pueden tener un decimal. No se admiten valores negativos.');
+  const diferencias=filas.filter(f=>Math.abs(f.diferencia)>0.0001);
   const detalle=diferencias.length?diferencias.map(f=>f.producto_id+'kg '+f.estado+': sistema '+f.sistema+', físico '+f.fisico+', diferencia '+(f.diferencia>0?'+':'')+f.diferencia).join(' | '):'Sin diferencias: conteo coincide con sistema.';
   if(!confirm('¿Guardar el conteo físico de '+(ubicacion==='local'?'Depósito local':'camioneta')+'?\n\n'+detalle+'\n\nEsto guarda el control, pero NO modifica el stock.')) return;
   const ref='CONC_'+Date.now(), rep=ubicacion==='local'?'':decodeURIComponent(ubicacion.replace('camioneta:',''));
   try{
     for(const f of filas){
-      const obs=JSON.stringify({ubicacion:ubicacion==='local'?'deposito':'camioneta',responsable,estado:f.estado,sistema:f.sistema,fisico:f.fisico,diferencia:f.diferencia,detalle});
-      const r=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ref+'_'+f.producto_id.replace('.','_')+'_'+f.estado,tipo_mov:'conteo_fisico',producto_id:f.producto_id,repartidor_id:rep,llenas:f.estado==='llenas'?f.fisico:0,vacias:f.estado==='vacias'?f.fisico:0,defectuosas:f.estado==='cambio'?f.fisico:0,observaciones:obs,referencia_id:ref,fecha:new Date().toISOString()})});
+      const obs=JSON.stringify({ubicacion:ubicacion==='local'?'deposito':'camioneta',responsable,estado:f.estado,unidad:f.unidad,sistema:f.sistema,fisico:f.fisico,diferencia:f.diferencia,detalle});
+      const r=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:ref+'_'+f.producto_id.replace('.','_')+'_'+f.estado,tipo_mov:f.unidad==='kg'?'conteo_fisico_kg':'conteo_fisico',producto_id:f.producto_id,repartidor_id:rep,llenas:f.estado==='llenas'?f.fisico:0,vacias:f.estado==='vacias'?f.fisico:0,defectuosas:f.estado==='cambio'?f.fisico:0,observaciones:obs,referencia_id:ref,fecha:new Date().toISOString()})});
       const j=await r.json();if(!r.ok||j.ok===false)throw new Error(j.error||'No se pudo guardar un renglón del conteo');
     }
     alert('Conteo guardado. Las existencias siguen sin cambios.');
-    await cargarHistorialConciliacion();
+    await cargarHistorialConciliacionStock();
   }catch(e){alert('Error guardando el conteo: '+e.message+'. Revisá el historial antes de repetir para evitar duplicados.');}
 };
-window.cargarHistorialConciliacion = async function(){
+window.cargarHistorialConciliacionStock = async function(){
   const cont=document.getElementById('concHistorial');if(!cont)return;
   try{
     const r=await fetch(API+'?table=movimientos_stock',{cache:'no-store'}),j=await r.json();
-    const items=(j.data||[]).filter(x=>x.tipo_mov==='conteo_fisico').slice(0,20);
+    const items=(j.data||[]).filter(x=>x.tipo_mov==='conteo_fisico'||x.tipo_mov==='conteo_fisico_kg').slice(0,100);
     if(!items.length){cont.innerHTML='<p style="color:#64748b;font-size:12px">Todavía no hay conteos guardados.</p>';return;}
     const grupos={};items.forEach(x=>{const k=x.referencia_id||x.id;(grupos[k]??=[]).push(x);});
     cont.innerHTML='<h4 style="margin-bottom:8px">Últimos conteos registrados</h4>'+Object.entries(grupos).slice(0,8).map(([k,arr])=>{
       const d=new Date(arr[0].fecha||Date.now()), label=arr[0].repartidor_id?'Camioneta '+arr[0].repartidor_id:'Depósito local';
-      let dif=0;arr.forEach(x=>{try{if(Number(JSON.parse(x.observaciones||'{}').diferencia)!==0)dif++;}catch(e){}});
+      let dif=0;arr.forEach(x=>{try{if(Math.abs(Number(JSON.parse(x.observaciones||'{}').diferencia))>0.0001)dif++;}catch(e){}});
       return '<div style="padding:8px;border:1px solid #d1d5db;border-radius:7px;margin:6px 0;font-size:12px"><b>'+label+'</b> · '+d.toLocaleString('es-UY')+' · '+dif+' diferencias · <span style="color:#64748b">'+k+'</span></div>';
     }).join('');
   }catch(e){cont.textContent='No se pudo cargar el historial.';}
