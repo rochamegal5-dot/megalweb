@@ -303,6 +303,15 @@ try {
       if (table === 'stock_camioneta') { await sql`INSERT INTO stock_camioneta (id, repartidor_id, producto_id, llenas, vacias, defectuosas) VALUES (${body.id}, ${body.repartidor_id||''}, ${String(body.producto_id||'')}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}) ON CONFLICT (id) DO UPDATE SET llenas=${parseInt(body.llenas)||0}, vacias=${parseInt(body.vacias)||0}, defectuosas=${parseInt(body.defectuosas)||0}`; return res.status(200).json({ ok: true }); }
       // El ajuste de depósito usa una función SQL para guardar saldo y movimiento atómicamente.
       if (table === 'stock_otros_deposito') {
+        if (body.accion === 'cargar_jornada') {
+          const referencia=String(body.referencia_id||''), repartidor=String(body.repartidor_id||'');
+          const items=Array.isArray(body.items)?body.items:[];
+          if(!referencia||!repartidor||!items.length)
+            return res.status(400).json({ok:false,error:'Datos de carga de jornada incompletos'});
+          const operacion=await sql`SELECT cargar_otros_jornada(${referencia},${repartidor},${JSON.stringify(items)}::jsonb) AS result`;
+          const resultado=operacion.rows[0]?.result||{ok:false,error:'No se pudo cargar el inventario Otros'};
+          return res.status(resultado.ok?200:409).json(resultado);
+        }
         if (body.accion === 'ajustar') {
           const pid=String(body.producto_id||''), movId=String(body.id||'');
           const cantidad=Number(body.cantidad);
