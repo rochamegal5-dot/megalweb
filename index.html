@@ -1821,9 +1821,8 @@ window.ajustarStockOtro = async function(productoId){
   if(valor===null) return;
   const cantidad=parseInt(valor);
   if(!Number.isInteger(cantidad)||cantidad<0){alert('Ingresá una cantidad válida (0 o más).');return;}
-  const r=await fetch(API+'?table=stock_otros_deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:productoId,cantidad})});
+  const r=await fetch(API+'?table=stock_otros_deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'ajustar',id:'OTR_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),producto_id:productoId,cantidad,observaciones:'Ajuste de inventario desde web',fecha:new Date().toISOString()})});
   const j=await r.json(); if(!r.ok||!j.ok){alert(j.error||'No se pudo actualizar el stock.');return;}
-  await fetch(API+'?table=movimientos_stock_otros',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'OTR_'+Date.now(),tipo_mov:'ajuste_deposito',producto_id:productoId,cantidad:cantidad-actual,observaciones:'Ajuste de inventario desde web',fecha:new Date().toISOString()})});
   await cargarStock();
 };
 
