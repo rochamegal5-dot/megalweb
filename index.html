@@ -1013,12 +1013,22 @@ function activarModoPunto() {
 
 async function cargarPuntosRefGps(){
   try{
-    const r=await fetch('/api/postgres?table=puntos_ref');
-    const j=await r.json(); const pts=j.data||[];
+    const [rRef,rRuta]=await Promise.all([
+      fetch('/api/postgres?table=puntos_ref',{cache:'no-store'}),
+      fetch('/api/postgres?table=puntos_ruta',{cache:'no-store'})
+    ]);
+    const [jRef,jRuta]=await Promise.all([rRef.json(),rRuta.json()]);
+    const referencias=Array.isArray(jRef.data)?jRef.data:[];
+    const encontrados=(Array.isArray(jRuta.data)?jRuta.data:[])
+      .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
+      .map(p=>({...p,_origen:'puntos_ruta',direccion:'Encontrado / Prospecto'}));
+    const pts=[...referencias,...encontrados];
     const div=document.getElementById('gpsPuntosRef');
-    if(div) div.innerHTML=pts.length?pts.map(p=>`📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`).join('<br>'):'Sin puntos cargados. Apretá 📍 Agregar punto y hacé clic en el mapa.';
+    if(div) div.innerHTML=pts.length?pts.map(p=>p._origen==='puntos_ruta'
+      ? `🟣 <b>${p.nombre||p.id}</b> — Encontrado / Prospecto`
+      : `📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`).join('<br>'):'Sin puntos cargados. Apretá 📍 Agregar punto y hacé clic en el mapa.';
     return pts;
-  }catch(e){ return []; }
+  }catch(e){ console.warn('Error cargando puntos del mapa',e); return []; }
 }
 
  
@@ -1037,7 +1047,10 @@ async function cargarPuntosRefGps(){
         // Color por categoría que viene en direccion "Comercio - nota"
     let color = '#F59E0B';
     const dir = (p.direccion || '').toLowerCase();
-    if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
+    const tipo = String(p.tipo||'').toLowerCase();
+    const categoria = String(p.categoria||'').toLowerCase();
+    if(tipo==='encontrado' || categoria==='prospecto' || p._origen==='puntos_ruta') color = '#A855F7'; // encontrado/prospecto
+    else if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
     else if(dir.includes('local')) color = '#22C55E'; // verde
     else if(dir.includes('encontrado')) color = '#A855F7'; // violeta
     else if(dir.includes('cliente')) color = '#3B82F6'; // azul
@@ -1054,7 +1067,7 @@ async function cargarPuntosRefGps(){
 
     const m = L.marker([lat, lng], { icon: icono })
       .addTo(mapa)
-      .bindPopup(`<b>📍 ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
+      .bindPopup(`<b>${p._origen==='puntos_ruta'?'🟣 Encontrado:':'📍'} ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
     window.gpsPuntosMarkers.push(m);
   });
