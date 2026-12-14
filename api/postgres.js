@@ -189,14 +189,15 @@ try {
         if (body.accion === 'venta_fraccionada') {
           const k = Number(body.kilos);
           if (!Number.isFinite(k) || k < 1 || k > 3) return res.status(400).json({ok:false,error:'La recarga fraccionada debe ser de 1 a 3 kg.'});
-          const dep = await sql`SELECT kilos_en_uso, en_uso FROM deposito WHERE producto_id='43.5'`;
-          const actual = Number(dep.rows[0]?.kilos_en_uso);
-          if (!dep.rows.length || Number(dep.rows[0]?.en_uso)!==1 || !Number.isFinite(actual) || actual < k) {
-            return res.status(409).json({ok:false,error:'No hay un tubo 43,5 kg en uso con gas suficiente.'});
-          }
-          const nuevo = actual-k;
-          await sql`UPDATE deposito SET kilos_en_uso=${nuevo}, kilos_restantes=${nuevo} WHERE producto_id='43.5' AND en_uso=1 AND kilos_en_uso>=${k}`;
-          return res.status(200).json({ok:true,restante:nuevo,fracc:true});
+          const actualizado = await sql`
+            UPDATE deposito
+            SET kilos_en_uso=kilos_en_uso-${k}, kilos_restantes=kilos_en_uso-${k}
+            WHERE producto_id='43.5' AND COALESCE(en_uso,0)=1
+              AND kilos_en_uso IS NOT NULL AND kilos_en_uso>=${k}
+            RETURNING kilos_en_uso
+          `;
+          if (!actualizado.rows.length) return res.status(409).json({ok:false,error:'No hay un tubo 43,5 kg en uso con gas suficiente.'});
+          return res.status(200).json({ok:true,restante:Number(actualizado.rows[0].kilos_en_uso),fracc:true});
         }
         if (body.accion === 'balance_inicial' || body.producto_id) {
           const pid = String(body.producto_id || '');
