@@ -2009,7 +2009,7 @@ async function guardarIngresoRemito(){
   const nuevosVacios=parseInt(document.getElementById('ingRemitoVaciosNuevos').value)||0;
   const llevaVacias=parseInt(document.getElementById('ingRemitoLlevaVacias').value)||0;
   const llevaCambio=parseInt(document.getElementById('ingRemitoLlevaCambio').value)||0;
-  const prov=document.getElementById('ingRemitoProv').value||'Prov';
+  const prov=document.getElementById('ingRemitoProv').value||'Proveedor';
   const num=document.getElementById('ingRemitoNum').value||'S/N';
   const cantidades=[traeLlenas,nuevosCompletos,nuevosVacios,llevaVacias,llevaCambio];
   if(cantidades.some(n=>!Number.isInteger(n)||n<0)) return alert('Las cantidades deben ser números enteros no negativos.');
@@ -2018,46 +2018,18 @@ async function guardarIngresoRemito(){
   const recargas=traeLlenas-nuevosCompletos;
   if(recargas!==llevaVacias+llevaCambio) return alert('El intercambio no está equilibrado. Las recargas deben corresponder a las vacías y cambios que retira el proveedor.');
   try{
-    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
-    if(!r.ok) throw new Error('No se pudo consultar el stock del depósito.');
+    const movimiento_id='REM_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);
+    const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      accion:'ingreso_remito',producto_id:prod,movimiento_id,proveedor:prov,numero:num,
+      trae_llenas:traeLlenas,nuevos_completos:nuevosCompletos,nuevos_vacios:nuevosVacios,
+      lleva_vacias:llevaVacias,lleva_cambio:llevaCambio
+    })});
     const j=await r.json();
-    const dep=j.data||[];
-    const item=dep.find(d=>String(d.producto_id)===prod);
-    const llenasActuales=parseInt(item?.llenas)||0;
-    const vaciasActuales=parseInt(item?.vacias)||0;
-    const cambiosActuales=parseInt(item?.para_cambio ?? item?.defectuosas)||0;
-    if(llevaVacias>vaciasActuales) return alert(`No hay suficientes vacías de ${prod} kg. Disponibles: ${vaciasActuales}.`);
-    if(llevaCambio>cambiosActuales) return alert(`No hay suficientes garrafas en cambio de ${prod} kg. Disponibles: ${cambiosActuales}.`);
-    const nuevoStock={
-      producto_id:prod,
-      llenas:llenasActuales+traeLlenas,
-      vacias:vaciasActuales-llevaVacias+nuevosVacios,
-      para_cambio:cambiosActuales-llevaCambio,
-      defectuosas:cambiosActuales-llevaCambio,
-      en_uso:parseInt(item?.en_uso)||0,
-      kilos_en_uso:parseFloat(item?.kilos_en_uso ?? item?.kilos_restantes)||0,
-      kilos_restantes:parseFloat(item?.kilos_restantes ?? item?.kilos_en_uso)||0,
-      accion:'balance_inicial'
-    };
-    const guardar=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(nuevoStock)});
-    const guardado=await guardar.json();
-    if(!guardar.ok||guardado.ok===false) throw new Error(guardado.error||'No se pudo guardar el stock del remito.');
-    const movimiento={
-      id:'REM_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),
-      tipo_mov:'ingreso_remito',
-      producto_id:prod,
-      llenas:traeLlenas,
-      vacias:nuevosVacios-llevaVacias,
-      defectuosas:-llevaCambio,
-      observaciones:`Proveedor: ${prov}; Remito: ${num}; Compra completa: ${nuevosCompletos}; Compra envase vacío: ${nuevosVacios}; Recargas: ${recargas}; Retira vacías: ${llevaVacias}; Retira cambios: ${llevaCambio}`,
-      fecha:new Date().toISOString()
-    };
-    const rm=await fetch(API+'?table=movimientos_stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(movimiento)});
-    if(!rm.ok) alert('Stock actualizado, pero no se pudo guardar el historial del movimiento. Revisar movimientos_stock.');
+    if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo guardar el remito.');
     cerrarModalIngresoRemito();
     await cargarStock();
     if(typeof cargarTuboEnUso==='function') await cargarTuboEnUso();
-    alert(`✅ Remito ${num} guardado. Stock actualizado.`);
+    alert(j.duplicada?'Este remito ya estaba registrado.':`✅ Remito ${num} guardado. Stock e historial actualizados.`);
   }catch(e){console.error('guardarIngresoRemito',e);alert('❌ Error al guardar remito: '+e.message);}
 }
 
