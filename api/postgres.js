@@ -201,12 +201,16 @@ try {
           const vacias = parseInt(body.vacias) || 0;
           const para_cambio = parseInt(body.para_cambio) || 0;
           const en_uso = parseInt(body.en_uso) || 0;
-          let kilos_en_uso = parseFloat(body.kilos_en_uso ?? body.kilos_restantes ?? 0) || 0;
-          let kilos_restantes = parseFloat(body.kilos_restantes ?? body.kilos_en_uso ?? 0) || 0;
+          const tieneKilos = body.kilos_en_uso !== undefined || body.kilos_restantes !== undefined;
+          let kilos_en_uso = Number(body.kilos_en_uso ?? body.kilos_restantes ?? 0);
+          let kilos_restantes = Number(body.kilos_restantes ?? body.kilos_en_uso ?? 0);
+          if (!Number.isFinite(kilos_en_uso)) kilos_en_uso = 0;
+          if (!Number.isFinite(kilos_restantes)) kilos_restantes = 0;
           if (pid.includes('43')) {
-            if (!kilos_en_uso && !kilos_restantes) { kilos_en_uso = 43.5; kilos_restantes = 43.5; }
-            if (!kilos_en_uso) kilos_en_uso = kilos_restantes;
-            if (!kilos_restantes) kilos_restantes = kilos_en_uso;
+            if (!tieneKilos) { kilos_en_uso = 43.5; kilos_restantes = 43.5; }
+            if (kilos_en_uso < 0 || kilos_en_uso > 43.5 || kilos_restantes < 0 || kilos_restantes > 43.5) {
+              return res.status(400).json({ok:false,error:'Los kilos del tubo 43,5 deben estar entre 0 y 43,5.'});
+            }
           }
           await sql`INSERT INTO deposito (producto_id, llenas, vacias, kilos_en_uso, kilos_restantes, para_cambio, en_uso) VALUES (${pid}, ${llenas}, ${vacias}, ${kilos_en_uso}, ${kilos_restantes}, ${para_cambio}, ${en_uso}) ON CONFLICT (producto_id) DO UPDATE SET llenas=${llenas}, vacias=${vacias}, kilos_en_uso=${kilos_en_uso}, kilos_restantes=${kilos_restantes}, para_cambio=${para_cambio}, en_uso=${en_uso}`;
           return res.status(200).json({ ok: true });
