@@ -146,13 +146,45 @@ try {
 
       // === DEPOSITO ===
       if (table === 'deposito') {
+        if (body.accion === 'cambiar_tubo_43') {
+          const movId = 'MOV_TUBO43_' + Date.now();
+          // Un solo statement: bloquea el balance, cambia unidades y gas, y registra el remanente perdido.
+          const cambio = await sql`
+            WITH estado AS (
+              SELECT COALESCE(kilos_en_uso, kilos_restantes, 0) AS remanente
+              FROM deposito
+              WHERE producto_id='43.5' AND COALESCE(llenas,0)>0 AND COALESCE(en_uso,0)>=1
+              FOR UPDATE
+            ),
+            actualizado AS (
+              UPDATE deposito d
+              SET llenas=COALESCE(d.llenas,0)-1,
+                  vacias=COALESCE(d.vacias,0)+1,
+                  en_uso=1,
+                  kilos_en_uso=43.5,
+                  kilos_restantes=43.5
+              FROM estado e
+              WHERE d.producto_id='43.5'
+              RETURNING e.remanente, d.llenas, d.vacias, d.en_uso
+            ),
+            registrado AS (
+              INSERT INTO movimientos_stock
+                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},'cambio_tubo_43','43.5','',-1,1,0,
+                'Remanente perdido: ' || to_char(remanente,'FM999990.00') || ' kg',
+                ${movId},NOW()
+              FROM actualizado
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            )
+            SELECT remanente,llenas,vacias,en_uso FROM actualizado
+          `;
+          if (!cambio.rows.length) return res.status(409).json({ok:false,error:'No se pudo cambiar: verificá que haya un tubo lleno disponible y un tubo marcado en uso.'});
+          const c=cambio.rows[0];
+          return res.status(200).json({ok:true,remanente_perdido:Number(c.remanente)||0,llenas:c.llenas,vacias:c.vacias,en_uso:c.en_uso,kilos:43.5});
+        }
         if (body.accion === 'reset_tubo_43' || body.accion === 'iniciar_tubo_43') {
-          await sql`UPDATE deposito SET kilos_en_uso=43.5, kilos_restantes=43.5 WHERE producto_id='43.5'`;
-          if (body.borrar_ventas) {
-            await sql`DELETE FROM ventas WHERE producto_id LIKE 'FRACC%' OR producto_id='fraccionado' OR cliente_nombre='PRUEBA'`;
-            await sql`DELETE FROM finanzas WHERE categoria='Venta' AND fecha = CURRENT_DATE`;
-          }
-          return res.status(200).json({ ok: true, kilos: 43.5, restante: 43.5 });
+          return res.status(400).json({ok:false,error:'No se permite reiniciar el tubo sin registrar el cambio físico y el remanente.'});
         }
         if (body.accion === 'venta_fraccionada') {
           const k = parseFloat(body.kilos) || 1;
