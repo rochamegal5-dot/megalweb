@@ -2833,7 +2833,7 @@ function cerrarModalRepartidor(){ const m=document.getElementById('modalRepartid
 
 
 // === CONCILIACION DE STOCK: SOLO WEB, SOLO LECTURA + REGISTRO DE CONTEO ===
-window.concStockCache = {deposito:[], camionetas:[], filas:[]};
+window.concStockCache = {deposito:[], camionetas:[], repartidores:[], filas:[]};
 window.abrirConciliacionStock = async function(){
   const panel=document.getElementById('panelConciliacionStock');
   if(!panel) return;
@@ -2845,19 +2845,22 @@ window.cerrarConciliacionStock = function(){ document.getElementById('panelConci
 window.cargarDatosConciliacionStock = async function(){
   const resumen=document.getElementById('concResumen');
   try{
-    const [rd,rc]=await Promise.all([
+    const [rd,rc,rr]=await Promise.all([
       fetch(API+'?table=deposito',{cache:'no-store'}),
-      fetch(API+'?table=stock_camioneta',{cache:'no-store'})
+      fetch(API+'?table=stock_camioneta',{cache:'no-store'}),
+      fetch(API+'?table=repartidores',{cache:'no-store'})
     ]);
-    const jd=await rd.json(), jc=await rc.json();
-    if(!rd.ok || jd.ok===false || !rc.ok || jc.ok===false) throw new Error(jd.error||jc.error||'No se pudo leer el stock');
+    const jd=await rd.json(), jc=await rc.json(), jr=await rr.json();
+    if(!rd.ok || jd.ok===false || !rc.ok || jc.ok===false || !rr.ok || jr.ok===false) throw new Error(jd.error||jc.error||jr.error||'No se pudo leer el stock');
     window.concStockCache.deposito=jd.data||[];
     window.concStockCache.camionetas=jc.data||[];
+    window.concStockCache.repartidores=jr.data||[];
     const sel=document.getElementById('concUbicacion');
     if(!sel) return;
     const actual=sel.value;
-    const reps=[...new Set(window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim()).filter(Boolean))];
-    sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>'<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+x.replace(/[&<>"']/g,'')+'</option>').join('');
+    const reps=[...new Set([...window.concStockCache.repartidores.map(x=>String(x.id||'').trim()),...window.concStockCache.camionetas.map(x=>String(x.repartidor_id||'').trim())].filter(Boolean))];
+    const nombres=new Map(window.concStockCache.repartidores.map(x=>[String(x.id||''),String(x.nombre||'').trim()]));
+    sel.innerHTML='<option value="local">Depósito local</option>'+reps.map(x=>{const nombre=nombres.get(x)||x;return '<option value="camioneta:'+encodeURIComponent(x)+'">Camioneta: '+nombre.replace(/[&<>"']/g,'')+'</option>';}).join('');
     if([...sel.options].some(o=>o.value===actual)) sel.value=actual;
     renderFilasConciliacionStock();
     await cargarHistorialConciliacionStock();
