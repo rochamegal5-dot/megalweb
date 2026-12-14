@@ -1777,7 +1777,7 @@ window.cargarStock = async function(){
     }
     if(tablaGas){
       tablaGas.innerHTML = gases.map(d=>{
-        const llenas=parseInt(d.llenas)||0, vacias=parseInt(d.vacias)||0, cambio=parseInt(d.para_cambio)||0, total=llenas+vacias+cambio;
+        const llenas=parseInt(d.llenas)||0, vacias=parseInt(d.vacias)||0, cambio=parseInt(d.para_cambio)||0, enUso=parseInt(d.en_uso)||0, es43=String(d.producto_id).includes('43'), total=llenas+vacias+cambio+(es43?enUso:0);
         return `<tr><td style="padding:10px;border:1px solid #1f2937;font-weight:bold">${d.producto_id}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;color:#22c55e;font-weight:900">${llenas}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center">${vacias}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;color:#ef4444">${cambio}</td><td style="padding:10px;border:1px solid #1f2937;text-align:center;font-weight:900">${total}</td><td style="padding:10px;border:1px solid #1f2937"><button onclick="abrirModalIngresoInicial('${d.producto_id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
       }).join('');
     }
@@ -1810,21 +1810,25 @@ window.cargarTuboEnUso = async function(){
     const r = await fetch(API+'?table=deposito',{cache:'no-store'});
     const j = await r.json();
     const dep = j.data || [];
-    let tubo = dep.find(d=> String(d.producto_id)==='43.5');
+    const tubo = dep.find(d=> String(d.producto_id)==='43.5');
     if(!tubo){
-      // Si no existe, crearlo
-      await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:'43.5', kilos_en_uso:43.5, accion:'balance_inicial'})});
-      tubo = {producto_id:'43.5', kilos_en_uso:43.5};
+      tuboDiv.innerHTML = '<div style="padding:24px;color:#f59e0b">No hay balance inicial de tubos de 43,5 kg. Registrá primero las unidades reales en Stock local.</div>';
+      return;
     }
-    const kilosRest = parseFloat(tubo.kilos_en_uso ?? tubo.kilos_restantes ?? 43.5);
-    const usado = Math.max(0, 43.5 - kilosRest);
-    const porc = Math.max(0, Math.min(100, (kilosRest/43.5*100))).toFixed(1);
-    const puedeCambiar = kilosRest <= 6;
+    const kilosRest = Math.max(0,Number(tubo.kilos_en_uso ?? tubo.kilos_restantes)||0);
+    const llenas = Math.max(0,parseInt(tubo.llenas)||0), vacias = Math.max(0,parseInt(tubo.vacias)||0), enUso = Math.max(0,parseInt(tubo.en_uso)||0);
+    const usado = Math.max(0,43.5-kilosRest);
+    const porc = Math.max(0,Math.min(100,(kilosRest/43.5*100))).toFixed(1);
+    const puedeCambiar = kilosRest <= 6.5 && llenas > 0 && enUso >= 1;
     const casiVacio = kilosRest <= 2;
     tuboDiv.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-        <h3>🧪 Tubo 43.5kg En Uso - Solo lectura</h3>
-        <button onclick="resetTubo43()" style="background:#334155;color:white;padding:6px 12px;border:none;border-radius:6px;font-size:11px">🔄 Reset a 43.5kg</button>
+        <h3>🧪 Tubos 43,5 kg — control exclusivo del local</h3>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px;text-align:center">
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#22c55e">${llenas}</b><div style="font-size:10px;color:#94a3b8">LLENOS</div></div>
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#94a3b8">${vacias}</b><div style="font-size:10px;color:#94a3b8">VACÍOS</div></div>
+        <div style="background:#0f172a;padding:12px;border-radius:8px"><b style="font-size:24px;color:#0ea5e9">${enUso}</b><div style="font-size:10px;color:#94a3b8">EN USO</div></div>
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px">
         <div style="background:#22c55e15;padding:20px;border-radius:12px;text-align:center;border:2px solid #22c55e30">
@@ -1844,17 +1848,13 @@ window.cargarTuboEnUso = async function(){
           <div style="position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:white;font-weight:900">${kilosRest.toFixed(1)}kg / 43.5kg</div>
         </div>
       </div>
-      ${puedeCambiar ? `<div style="margin-top:16px;background:${casiVacio?'#ef444420':'#f59e0b20'};padding:12px;border-radius:10px;text-align:center"><div style="color:${casiVacio?'#ef4444':'#f59e0b'};font-weight:bold">${casiVacio?'🔴 TUBO VACÍO':'🟡 FALTAN '+kilosRest.toFixed(1)+'kg'}</div><button onclick="cambiarTubo43()" style="margin-top:8px;background:${casiVacio?'#ef4444':'#f59e0b'};color:white;padding:10px 20px;border:none;border-radius:8px;font-weight:900;width:100%">🔄 CAMBIAR TUBO</button></div>` : `<div style="margin-top:12px;text-align:center;color:#64748b;font-size:11px">Faltan ${(kilosRest-6).toFixed(1)}kg para cambio - Ventas desde Módulo Ventas</div>`}
+      \${puedeCambiar ? \`<div style="margin-top:16px;background:\${casiVacio?'#ef444420':'#f59e0b20'};padding:12px;border-radius:10px;text-align:center"><div style="color:\${casiVacio?'#ef4444':'#f59e0b'};font-weight:bold">\${casiVacio?'🔴 REMANENTE BAJO':'🟡 CAMBIO HABILITADO — '+kilosRest.toFixed(1)+' kg restantes'}</div><button onclick="cambiarTubo43()" style="margin-top:8px;background:\${casiVacio?'#ef4444':'#f59e0b'};color:white;padding:10px 20px;border:none;border-radius:8px;font-weight:900;width:100%">🔄 REGISTRAR CAMBIO DE TUBO</button></div>\` : \`<div style="margin-top:12px;text-align:center;color:#64748b;font-size:11px">\${kilosRest>6.5?'Cambio habilitado al consumir 37 kg.':'No hay un tubo lleno disponible o falta marcar el tubo en uso.'}</div>\`}
     `;
   }catch(e){
     tuboDiv.innerHTML = `<div style="color:#ef4444;padding:20px">Error: ${e.message}<br><button onclick="cargarTuboEnUso()" style="margin-top:10px;background:#334155;color:white;padding:8px 14px;border:none;border-radius:6px">Reintentar</button></div>`;
   }
 };
-window.resetTubo43 = async function(){
-  if(!confirm('¿Resetear tubo a 43.5kg?')) return;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion:'iniciar_tubo_43', producto_id:'43.5'})});
-  cargarTuboEnUso();
-};
+
 window.cambiarTubo43 = async function(){
   if(!confirm('¿Cambiar tubo vacío por uno lleno? Se pondrá en 43.5kg')) return;
   await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({accion:'iniciar_tubo_43', producto_id:'43.5'})});
@@ -1912,16 +1912,14 @@ window.venderFraccionado = async function(k){
 };
 
 window.cambiarTubo43 = async function(){
-  if(!confirm('¿Cambiar tubo 43.5? El que está en uso pasa a vacío y uno lleno pasa a en uso.')) return;
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'}); const dep=(await r.json()).data||[];
-  let tubo=dep.find(d=> String(d.producto_id).includes('43')) || {producto_id:'43.5', llenas:4, vacias:3, en_uso:1, kilos_restantes:5};
-  if((parseInt(tubo.llenas)||0) <=0) return alert('No hay tubos 43.5 llenos para poner en uso');
-  tubo.llenas=Math.max(0,(parseInt(tubo.llenas)||0)-1);
-  tubo.vacias=(parseInt(tubo.vacias)||0)+1;
-  tubo.kilos_restantes=43.5;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...tubo, accion:'balance_inicial'})});
-  alert('✅ Tubo cambiado a 43.5kg lleno');
-  cargarTuboEnUso(); cargarStock();
+  if(!confirm('¿Confirmás el cambio físico? El tubo en uso pasa a vacío, uno lleno pasa a uso y el remanente se registra como pérdida.')) return;
+  try{
+    const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'cambiar_tubo_43'})});
+    const j=await r.json();
+    if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo registrar el cambio');
+    alert('Cambio registrado. Remanente perdido: '+Number(j.remanente_perdido||0).toFixed(2)+' kg. Nuevo tubo en uso: 43,5 kg.');
+    await cargarTuboEnUso(); await cargarStock();
+  }catch(e){alert('Error al cambiar el tubo: '+e.message);}
 };
 
 function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
@@ -2870,7 +2868,7 @@ window.concSistemaPorUbicacion = function(ubicacion,pid){
   const cache=window.concStockCache;
   if(ubicacion==='local'){
     const d=cache.deposito.find(x=>String(x.producto_id)===pid)||{};
-    if(pid==='43.5') return {kilos:Number(d.kilos_restantes ?? d.kilos_en_uso)||0};
+    if(pid==='43.5') return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,en_uso:Number(d.en_uso)||0,kilos:Number(d.kilos_en_uso ?? d.kilos_restantes)||0};
     return {llenas:Number(d.llenas)||0,vacias:Number(d.vacias)||0,cambio:Number(d.para_cambio)||0};
   }
   const rep=decodeURIComponent(String(ubicacion).replace('camioneta:',''));
@@ -2890,7 +2888,10 @@ window.renderFilasConciliacionStock = function(){
   });
   if(ubicacion==='local'){
     const sys=concSistemaPorUbicacion('local','43.5');
-    filas.push({producto_id:'43.5',estado:'kilos',label:'Gas restante en tubo (kg)',sistema:sys.kilos||0,unidad:'kg'});
+    filas.push({producto_id:'43.5',estado:'llenas',label:'Tubos llenos',sistema:sys.llenas||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'vacias',label:'Tubos vacíos',sistema:sys.vacias||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'en_uso',label:'Tubos en uso',sistema:sys.en_uso||0,unidad:'envases'});
+    filas.push({producto_id:'43.5',estado:'kilos',label:'Gas restante en tubo en uso (kg)',sistema:sys.kilos||0,unidad:'kg'});
   }
   window.concStockCache.filas=filas;
   body.innerHTML=filas.map((f,i)=>{
@@ -2917,7 +2918,7 @@ window.actualizarResumenConciliacionStock = function(){
     if(!Number.isFinite(n)||n<0||(f.unidad!=='kg'&&!Number.isInteger(n))){conDif++;return;}
     const d=n-f.sistema;if(Math.abs(d)>0.0001)conDif++;if(d<0)faltan+=Math.abs(d);if(d>0)sobran+=d;
   });
-  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan.toFixed(1)+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran.toFixed(1)+'</b>. En 43,5 kg se comparan kilos restantes, no cantidad de envases.';
+  box.innerHTML='<b>Resumen del conteo:</b> '+conDif+' estados con diferencia o dato inválido · Faltantes: <b style="color:#dc2626">'+faltan.toFixed(1)+'</b> · Sobrantes: <b style="color:#2563eb">'+sobran.toFixed(1)+'</b>. Para 43,5 kg se controlan tubos llenos, vacíos, en uso y kilos restantes.';
 };
 window.guardarConciliacionStock = async function(){
   const sel=document.getElementById('concUbicacion'), body=document.getElementById('concTabla');
