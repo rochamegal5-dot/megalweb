@@ -1423,10 +1423,10 @@ function actualizarVentaRepartidorProducto(valorInicial){
   const tipo=document.getElementById('prodTipo').value;
   const chk=document.getElementById('prodVentaRepartidor');
   const ayuda=document.getElementById('prodVentaRepartidorAyuda');
-  const bloqueado=tipo==='tubo'||tipo==='otro';
-  chk.disabled=bloqueado;
-  chk.checked=bloqueado?false:(valorInicial!==undefined?Boolean(valorInicial):tipo==='gas');
-  ayuda.textContent=tipo==='tubo'?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':tipo==='otro'?'Otros queda deshabilitado por ahora: primero debemos incorporar su control de stock en la camioneta.':'Solo los productos habilitados aparecerán en la APK.';
+  const esTubo=tipo==='tubo';
+  chk.disabled=esTubo;
+  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):true);
+  ayuda.textContent=esTubo?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':'Los productos habilitados se podrán cargar en la camioneta y vender desde la APK.';
 }
 function abrirModalProducto(){ 
   document.getElementById('prodId').value=''; 
@@ -1466,7 +1466,7 @@ async function guardarProducto(){
   const precio_venta=parseFloat(document.getElementById('prodVenta').value)||0;
   const proveedor_id=document.getElementById('prodProveedor').value || null;
   const stock_minimo=parseInt(document.getElementById('prodStockMin').value)||2;
-  const venta_repartidor=document.getElementById('prodTipo').value==='tubo'?false:(document.getElementById('prodTipo').value==='gas' && document.getElementById('prodVentaRepartidor').checked);
+  const venta_repartidor=document.getElementById('prodTipo').value==='tubo'?false:document.getElementById('prodVentaRepartidor').checked;
   const prodIdExistente=document.getElementById('prodId').value.trim();
   if(!codigo) return alert('Código obligatorio');
   if(precio_venta<=0) return alert('Precio venta debe ser >0');
@@ -1756,24 +1756,36 @@ window.cargarStock = async function(){
       }).join('');
     }
 
-    // OTROS - SOLO LISTADO, sin FRACC y sin 11/13/45/43.5 - SIN DUPLICADOS
-    const otrosFinal = productos
-      .filter(p=> !['11','13','45','43.5','43'].includes(String(p.id)))
-      .filter(p=> !String(p.id).toLowerCase().startsWith('fracc'));
-
+    // OTROS: inventario independiente por unidades, sin mezclar con envases de gas.
+    const otrosFinal = productos.filter(p=>String(p.tipo||'otro').toLowerCase()==='otro' && !String(p.id).toLowerCase().startsWith('fracc'));
+    const rOtros = await fetch(API+'?table=stock_otros_deposito',{cache:'no-store'});
+    const stockOtros = (await rOtros.json()).data || [];
     const tablaOtros = document.getElementById('tablaStockOtros');
     if(tablaOtros){
       tablaOtros.innerHTML = otrosFinal.length ? otrosFinal.map(p=>{
-        const depItem = dep.find(d=> String(d.producto_id).toLowerCase()===String(p.id).toLowerCase());
-        const stock = depItem ? (parseInt(depItem.llenas)||0) : 0;
-        const stockMin = parseInt(p.stock_minimo)||2;
-        return `<tr style="${stock<=stockMin?'background:rgba(239,68,68,0.08)':''}"><td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b> ${p.nombre||''}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center;color:${stock<=stockMin?'#ef4444':'#22c55e'}">${stock}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stockMin}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right">$${p.precio_compra||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e">$${p.precio_venta||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stock<=stockMin?'<span style="color:#ef4444">🔴 Bajo</span>':'<span style="color:#22c55e">🟢 OK</span>'}</td><td style="padding:8px;border:1px solid #1f2937"><button onclick="abrirModalIngresoInicial('${p.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
+        const fila=stockOtros.find(x=>String(x.producto_id)===String(p.id));
+        const stock=parseInt(fila?.cantidad)||0, stockMin=parseInt(p.stock_minimo)||2;
+        return `<tr style="${stock<=stockMin?'background:rgba(239,68,68,0.08)':''}"><td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b> ${p.nombre||''}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center;color:${stock<=stockMin?'#ef4444':'#22c55e'}">${stock}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stockMin}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right">$${p.precio_compra||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e">$${p.precio_venta||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stock<=stockMin?'<span style="color:#ef4444">🔴 Bajo</span>':'<span style="color:#22c55e">🟢 OK</span>'}</td><td style="padding:8px;border:1px solid #1f2937"><button onclick="ajustarStockOtro('${p.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
       }).join('') : '<tr><td colspan="7" style="padding:12px;text-align:center;color:#64748b">Sin otros productos</td></tr>';
     }
 
   }catch(e){ 
     console.error('cargarStock',e); 
   }
+};
+
+window.ajustarStockOtro = async function(productoId){
+  const actualResp=await fetch(API+'?table=stock_otros_deposito',{cache:'no-store'});
+  const actuales=(await actualResp.json()).data||[];
+  const actual=parseInt(actuales.find(x=>String(x.producto_id)===String(productoId))?.cantidad)||0;
+  const valor=prompt('Cantidad actual en depósito para '+productoId+':',String(actual));
+  if(valor===null) return;
+  const cantidad=parseInt(valor);
+  if(!Number.isInteger(cantidad)||cantidad<0){alert('Ingresá una cantidad válida (0 o más).');return;}
+  const r=await fetch(API+'?table=stock_otros_deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:productoId,cantidad})});
+  const j=await r.json(); if(!r.ok||!j.ok){alert(j.error||'No se pudo actualizar el stock.');return;}
+  await fetch(API+'?table=movimientos_stock_otros',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'OTR_'+Date.now(),tipo_mov:'ajuste_deposito',producto_id:productoId,cantidad:cantidad-actual,observaciones:'Ajuste de inventario desde web',fecha:new Date().toISOString()})});
+  await cargarStock();
 };
 
 
