@@ -402,12 +402,20 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   <div class="card" style="width:90%;max-width:500px">
     <h3>📥 Ingreso Inicial / Balance</h3>
     <div style="display:grid;gap:12px;margin-top:16px">
-      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre</option></select></div>
+      <div><label style="font-size:11px">Producto</label><select id="ingInicialProd" onchange="mostrarCamposBalance43()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"><option value="11">11kg</option><option value="13">13kg</option><option value="45">45kg</option><option value="43.5">43.5kg Tubo Madre (solo local)</option></select></div>
 
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
         <div><label style="font-size:11px">Llenas</label><input type="number" id="ingInicialLlenas" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         <div><label style="font-size:11px">Vacías</label><input type="number" id="ingInicialVacias" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
         <div><label style="font-size:11px">Para Cambio</label><input type="number" id="ingInicialCambio" value="0" min="0" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+      </div>
+      <div id="camposBalance43" class="hidden" style="background:#1e293b;padding:12px;border:1px solid #f59e0b;border-radius:8px;display:none">
+        <b style="font-size:12px;color:#f59e0b">Control exclusivo del tubo de 43,5 kg</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+          <div><label style="font-size:11px">Tubos en uso (máximo 1)</label><input type="number" id="ingInicialEnUso" value="1" min="0" max="1" step="1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+          <div><label style="font-size:11px">Kilos restantes en el tubo en uso</label><input type="number" id="ingInicialKilos" value="43.5" min="0" max="43.5" step="0.1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
+        </div>
+        <small style="color:#cbd5e1">Si no hay tubo en uso, indicá 0 y 0 kg. No se inventa gas disponible.</small>
       </div>
       <div style="display:flex;gap:8px"><button onclick="guardarIngresoInicial()" style="flex:1;background:#22c55e;color:white;padding:10px;border:none;border-radius:8px;font-weight:bold">Guardar</button><button onclick="cerrarModalIngresoInicial()" style="flex:1;background:#1f2937;color:#94a3b8;padding:10px;border:none;border-radius:8px">Cancelar</button></div>
     </div>
@@ -1933,23 +1941,28 @@ window.cambiarTubo43 = async function(){
 
 function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
 function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
+function mostrarCamposBalance43(){
+  const es43=document.getElementById('ingInicialProd')?.value==='43.5';
+  const panel=document.getElementById('camposBalance43');
+  if(panel){panel.style.display=es43?'block':'none';panel.classList.toggle('hidden',!es43);}
+}
 async function guardarIngresoInicial(){
   const pid=document.getElementById('ingInicialProd').value;
-  const llenas=parseInt(document.getElementById('ingInicialLlenas').value)||0;
-  const vacias=parseInt(document.getElementById('ingInicialVacias').value)||0;
-  const para_cambio=parseInt(document.getElementById('ingInicialCambio').value)||0;
+  const llenas=Math.max(0,parseInt(document.getElementById('ingInicialLlenas').value)||0);
+  const vacias=Math.max(0,parseInt(document.getElementById('ingInicialVacias').value)||0);
+  const para_cambio=Math.max(0,parseInt(document.getElementById('ingInicialCambio').value)||0);
   let en_uso=0, kilos_restantes=0;
   if(pid==='43.5'){
-    const actual=await fetch(API+'?table=deposito',{cache:'no-store'}).then(r=>r.json());
-    const existente=(actual.data||[]).find(x=>String(x.producto_id)==='43.5');
-    en_uso=existente ? (parseInt(existente.en_uso)||0) : 1;
-    kilos_restantes=existente ? Number(existente.kilos_en_uso ?? existente.kilos_restantes ?? 0) : 43.5;
-    if(en_uso>1) return alert('El balance de 43,5 kg no puede tener más de un tubo en uso.');
-    if(en_uso===1 && (!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5)) return alert('Revisá los kilos del tubo en uso.');
+    en_uso=Number(document.getElementById('ingInicialEnUso')?.value);
+    kilos_restantes=Number(document.getElementById('ingInicialKilos')?.value);
+    if(!Number.isInteger(en_uso)||en_uso<0||en_uso>1) return alert('Debe haber 0 o 1 tubo en uso.');
+    if(!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5) return alert('Los kilos restantes deben estar entre 0 y 43,5.');
+    if((en_uso===0&&kilos_restantes!==0)||(en_uso===1&&kilos_restantes<=0)) return alert('Si no hay tubo en uso, los kilos deben ser 0; si hay uno, ingresá los kilos reales.');
   }
   const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
   const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
-  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
+  cerrarModalIngresoInicial(); cargarStock(); if(pid==='43.5') cargarTuboEnUso();
+  alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
 }
 function abrirModalIngresoRemito(){
   ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
@@ -3013,23 +3026,28 @@ window.cambiarTubo43 = async function(){
 
 function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
 function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
+function mostrarCamposBalance43(){
+  const es43=document.getElementById('ingInicialProd')?.value==='43.5';
+  const panel=document.getElementById('camposBalance43');
+  if(panel){panel.style.display=es43?'block':'none';panel.classList.toggle('hidden',!es43);}
+}
 async function guardarIngresoInicial(){
   const pid=document.getElementById('ingInicialProd').value;
-  const llenas=parseInt(document.getElementById('ingInicialLlenas').value)||0;
-  const vacias=parseInt(document.getElementById('ingInicialVacias').value)||0;
-  const para_cambio=parseInt(document.getElementById('ingInicialCambio').value)||0;
+  const llenas=Math.max(0,parseInt(document.getElementById('ingInicialLlenas').value)||0);
+  const vacias=Math.max(0,parseInt(document.getElementById('ingInicialVacias').value)||0);
+  const para_cambio=Math.max(0,parseInt(document.getElementById('ingInicialCambio').value)||0);
   let en_uso=0, kilos_restantes=0;
   if(pid==='43.5'){
-    const actual=await fetch(API+'?table=deposito',{cache:'no-store'}).then(r=>r.json());
-    const existente=(actual.data||[]).find(x=>String(x.producto_id)==='43.5');
-    en_uso=existente ? (parseInt(existente.en_uso)||0) : 1;
-    kilos_restantes=existente ? Number(existente.kilos_en_uso ?? existente.kilos_restantes ?? 0) : 43.5;
-    if(en_uso>1) return alert('El balance de 43,5 kg no puede tener más de un tubo en uso.');
-    if(en_uso===1 && (!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5)) return alert('Revisá los kilos del tubo en uso.');
+    en_uso=Number(document.getElementById('ingInicialEnUso')?.value);
+    kilos_restantes=Number(document.getElementById('ingInicialKilos')?.value);
+    if(!Number.isInteger(en_uso)||en_uso<0||en_uso>1) return alert('Debe haber 0 o 1 tubo en uso.');
+    if(!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5) return alert('Los kilos restantes deben estar entre 0 y 43,5.');
+    if((en_uso===0&&kilos_restantes!==0)||(en_uso===1&&kilos_restantes<=0)) return alert('Si no hay tubo en uso, los kilos deben ser 0; si hay uno, ingresá los kilos reales.');
   }
   const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
   const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
-  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
+  cerrarModalIngresoInicial(); cargarStock(); if(pid==='43.5') cargarTuboEnUso();
+  alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
 }
 function abrirModalIngresoRemito(){
   ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
