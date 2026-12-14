@@ -192,6 +192,105 @@ try {
           const m=mov.rows[0];
           return res.status(200).json({ok:true,llenas:m.llenas,vacias:m.vacias,para_cambio:m.para_cambio});
         }
+        if (body.accion === 'transferir_camioneta') {
+          const pid=String(body.producto_id||'');
+          const rep=String(body.repartidor_id||'');
+          const tipo=String(body.tipo_mov||'');
+          const llenas=Number(body.llenas)||0;
+          const vacias=Number(body.vacias)||0;
+          const defectuosas=Number(body.defectuosas)||0;
+          const movId=String(body.movimiento_id||'');
+          if(!['11','13','45'].includes(pid)||!rep||!['carga_camioneta','recarga_camioneta'].includes(tipo)||!movId||
+             ![llenas,vacias,defectuosas].every(n=>Number.isInteger(n)&&n>=0)||
+             (llenas+vacias+defectuosas===0)||
+             (tipo==='carga_camioneta'&&(vacias!==0||defectuosas!==0))) {
+            return res.status(400).json({ok:false,error:'Datos de transferencia inválidos. La camioneta solo admite 11, 13 y 45 kg.'});
+          }
+          const idCamioneta=String(body.id_camioneta||movId);
+          const mov=await sql`
+            WITH bloqueo AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext(${rep} || '|' || ${pid}))
+            ),
+            deposito_estado AS MATERIALIZED (
+              SELECT d.producto_id,d.llenas
+              FROM deposito d,bloqueo
+              WHERE d.producto_id=${pid}
+              FOR UPDATE
+            ),
+            camion_estado AS MATERIALIZED (
+              SELECT s.id,s.llenas,s.vacias,s.defectuosas
+              FROM stock_camioneta s,bloqueo
+              WHERE s.repartidor_id=${rep} AND s.producto_id=${pid}
+              ORDER BY s.id
+              LIMIT 1
+              FOR UPDATE
+            ),
+            camion_cantidad AS MATERIALIZED (
+              SELECT COUNT(*)::int AS cantidad
+              FROM stock_camioneta s,bloqueo
+              WHERE s.repartidor_id=${rep} AND s.producto_id=${pid}
+            ),
+            valido AS MATERIALIZED (
+              SELECT d.producto_id,COALESCE(c.id,'') AS camion_id
+              FROM deposito_estado d
+              CROSS JOIN camion_cantidad cc
+              LEFT JOIN camion_estado c ON TRUE
+              WHERE COALESCE(d.llenas,0)>=${llenas}
+                AND cc.cantidad<=1
+                AND (
+                  (cc.cantidad=0 AND ${vacias}=0 AND ${defectuosas}=0)
+                  OR
+                  (cc.cantidad=1 AND COALESCE(c.vacias,0)>=${vacias} AND COALESCE(c.defectuosas,0)>=${defectuosas})
+                )
+            ),
+            deposito_actualizado AS (
+              UPDATE deposito d
+              SET llenas=COALESCE(d.llenas,0)-${llenas},
+                  vacias=COALESCE(d.vacias,0)+${vacias},
+                  para_cambio=COALESCE(d.para_cambio,0)+${defectuosas}
+              FROM valido v
+              WHERE d.producto_id=v.producto_id
+              RETURNING d.producto_id,d.llenas,d.vacias,d.para_cambio
+            ),
+            camion_actualizado AS (
+              UPDATE stock_camioneta s
+              SET llenas=COALESCE(s.llenas,0)+${llenas},
+                  vacias=COALESCE(s.vacias,0)-${vacias},
+                  defectuosas=COALESCE(s.defectuosas,0)-${defectuosas}
+              FROM valido v,deposito_actualizado d
+              WHERE s.id=v.camion_id AND v.camion_id<>''
+              RETURNING s.producto_id
+            ),
+            camion_creado AS (
+              INSERT INTO stock_camioneta (id,repartidor_id,producto_id,llenas,vacias,defectuosas)
+              SELECT ${idCamioneta},${rep},${pid},${llenas},0,0
+              FROM valido v,deposito_actualizado d
+              WHERE v.camion_id=''
+              ON CONFLICT (id) DO NOTHING
+              RETURNING producto_id
+            ),
+            aplicado AS (
+              SELECT d.producto_id
+              FROM deposito_actualizado d
+              WHERE EXISTS (SELECT 1 FROM camion_actualizado c WHERE c.producto_id=d.producto_id)
+                 OR EXISTS (SELECT 1 FROM camion_creado c WHERE c.producto_id=d.producto_id)
+            ),
+            registrado AS (
+              INSERT INTO movimientos_stock
+                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},${tipo},${pid},${rep},${llenas},-${vacias},-${defectuosas},
+                ${tipo==='carga_camioneta'?'Carga de inicio de jornada':'Recarga desde depósito'},${movId},NOW()
+              FROM aplicado
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            )
+            SELECT d.llenas,d.vacias,d.para_cambio
+            FROM deposito_actualizado d
+            JOIN aplicado a ON a.producto_id=d.producto_id
+          `;
+          if(!mov.rows.length) return res.status(409).json({ok:false,error:'No se pudo transferir: revisá stock del depósito, vacías/cambios en la camioneta y que no haya filas duplicadas.'});
+          return res.status(200).json({ok:true,deposito:mov.rows[0]});
+        }
         if (body.accion === 'cambiar_tubo_43') {
           const movId = 'MOV_TUBO43_' + Date.now();
           // Un solo statement: bloquea el balance, cambia unidades y gas, y registra el remanente perdido.
