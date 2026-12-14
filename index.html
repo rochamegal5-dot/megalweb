@@ -1423,10 +1423,10 @@ function actualizarVentaRepartidorProducto(valorInicial){
   const tipo=document.getElementById('prodTipo').value;
   const chk=document.getElementById('prodVentaRepartidor');
   const ayuda=document.getElementById('prodVentaRepartidorAyuda');
-  const esTubo=tipo==='tubo';
-  chk.disabled=esTubo;
-  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):tipo==='gas');
-  ayuda.textContent=esTubo?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':tipo==='otro'?'Los productos Otros quedan deshabilitados hasta configurar su stock de camioneta.':'Solo los productos habilitados aparecerán en la APK.';
+  const bloqueado=tipo==='tubo'||tipo==='otro';
+  chk.disabled=bloqueado;
+  chk.checked=bloqueado?false:(valorInicial!==undefined?Boolean(valorInicial):tipo==='gas');
+  ayuda.textContent=tipo==='tubo'?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':tipo==='otro'?'Otros queda deshabilitado por ahora: primero debemos incorporar su control de stock en la camioneta.':'Solo los productos habilitados aparecerán en la APK.';
 }
 function abrirModalProducto(){ 
   document.getElementById('prodId').value=''; 
