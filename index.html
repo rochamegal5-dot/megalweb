@@ -2032,6 +2032,14 @@ window.setMostradorModo = function(modo){
   actualizarReglaFlete();
 };
 window.actualizarReglaFlete = function(){
+  const operacion=document.getElementById('ventaTipoOperacion')?.value;
+  if(operacion==='cambio_falla'){
+    const precio=document.getElementById('vmPrecio'); const flete=document.getElementById('vmFlete');
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+    calcularTotalMostrador(); return;
+  }
   const tipo=getTipoCliente(); const modo=getModoVenta();
   const fleteInput=document.getElementById('vmFlete'); const info=document.getElementById('vmFleteInfo');
   if(!fleteInput) return;
