@@ -1391,7 +1391,7 @@ function renderProductosTabla(lista){
       <td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b></td>
       <td style="padding:8px;border:1px solid #1f2937">${p.nombre||'-'}<br><span style="font-size:10px;color:#64748b">Prov: ${p.proveedor_id||'-'} | Min: ${p.stock_minimo||2}</span></td>
       <td style="padding:8px;border:1px solid #1f2937"><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${p.tipo||'gas'}</span></td>
-      <td style="padding:8px;border:1px solid #1f2937;text-align:center">${p.tipo==='tubo'?'No':(p.venta_repartidor===false?'No':p.venta_repartidor===true?'Sí':(p.tipo||'gas')==='gas'?'Sí':'No')}</td>
+      <td style="padding:8px;border:1px solid #1f2937;text-align:center">${p.tipo==='tubo'?'No':(p.venta_repartidor===false?'No':'Sí')}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#94a3b8">${compra}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e;font-weight:bold">$${venta}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:${gan>=0?'#22c55e':'#ef4444'};font-weight:bold">$${gan}</td>
@@ -1449,7 +1449,7 @@ function editarProducto(id){
   document.getElementById('prodCodigo').value=p.id; 
   document.getElementById('prodNombre').value=p.nombre||''; 
   document.getElementById('prodTipo').value=p.tipo||'gas';
-  actualizarVentaRepartidorProducto(p.venta_repartidor !== undefined ? p.venta_repartidor : (p.tipo||'gas')==='gas');
+  actualizarVentaRepartidorProducto(p.venta_repartidor !== undefined ? p.venta_repartidor : (p.tipo||'gas')!=='tubo');
   document.getElementById('prodCompra').value=p.precio_compra||0;
   document.getElementById('prodVenta').value=p.precio_venta||0;
   document.getElementById('prodProveedor').value=p.proveedor_id||'';
