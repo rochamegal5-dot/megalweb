@@ -82,6 +82,7 @@ try {
       if (table === '') rows = (await sql`SELECT * FROM deposito ORDER BY producto_id`).rows;
       // CORREGIDO: faltaba el GET de deposito, por eso la App veía stock vacío
       else if (table === 'deposito') rows = (await sql`SELECT * FROM deposito ORDER BY producto_id`).rows;
+      else if (table === 'version') rows = [{version:'gastrack-inventory-20261214-v2'}];
       else if (table === 'ventas') rows = (await sql`SELECT * FROM ventas ORDER BY fecha DESC LIMIT 500`).rows;
       else if (table === 'productos') rows = (await sql`SELECT * FROM productos ORDER BY id`).rows;
       else if (table === 'clientes') rows = (await sql`SELECT * FROM clientes ORDER BY nombre`).rows;
