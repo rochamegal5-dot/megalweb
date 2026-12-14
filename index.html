@@ -1911,19 +1911,30 @@ window.ajustarStockAutomatico = async function({tipoVenta, kg, cantidad, prodId}
 window.venderFraccionado = async function(k){
   k=Number(k);
   if(!Number.isFinite(k)||k<1||k>3) return alert('La recarga debe ser de 1 a 3 kg.');
-  const r=await fetch(API+'?table=deposito',{cache:'no-store'});
-  const j=await r.json(), dep=j.data||[];
-  const tubo=dep.find(d=>String(d.producto_id)==='43.5');
-  const disp=Number(tubo?.kilos_en_uso ?? tubo?.kilos_restantes);
-  if(!tubo||Number(tubo.en_uso)!==1||!Number.isFinite(disp)) return alert('No hay un tubo de 43,5 kg registrado y marcado en uso.');
-  if(disp<k) return alert('Gas insuficiente: quedan '+disp.toFixed(2)+' kg y solicitaste '+k+' kg.');
-  if(!confirm('¿Confirmás la venta de '+k+' kg fraccionados por '+(k*160)+' pesos?')) return;
-  const id='V_'+Date.now();
   try{
-    const venta=await fetch(API+'?table=ventas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,fecha:new Date().toISOString(),fecha_local:new Date().toLocaleString('es-UY'),hoy:new Date().toISOString().split('T')[0],tipo:'fraccionado',tipo_venta:'fraccionado',tipo_cliente:'consumidor_final',modo:'retira',canal:'mostrador',producto_id:'FRACC_'+k,cantidad:1,precio_unitario:k*160,flete:0,total:k*160,cliente_nombre:'Fraccionado',pago:'contado',kilos:k})});
+    await window.cargarProductosParaVentas();
+    const item=(window.productosCache||[]).find(p=>String(p.id)==='FRACC_'+k);
+    const precio=Number(item?.precio_venta);
+    if(!Number.isFinite(precio)||precio<=0) return alert('Configurá primero el precio por kilo del fraccionado en el catálogo de productos.');
+    const r=await fetch(API+'?table=deposito',{cache:'no-store'});
+    const j=await r.json(),dep=j.data||[];
+    const tubo=dep.find(d=>String(d.producto_id)==='43.5');
+    const disp=Number(tubo?.kilos_en_uso??tubo?.kilos_restantes);
+    if(!tubo||Number(tubo.en_uso)!==1||!Number.isFinite(disp)) return alert('No hay un tubo de 43,5 kg registrado y marcado en uso.');
+    if(disp<k) return alert('Gas insuficiente: quedan '+disp.toFixed(2)+' kg y solicitaste '+k+' kg.');
+    if(!confirm('¿Confirmás la venta de '+k+' kg fraccionados por $'+precio+'?')) return;
+    const id='V_'+Date.now();
+    const venta=await fetch(API+'?table=ventas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      id,fecha:new Date().toISOString(),fecha_local:new Date().toLocaleString('es-UY'),
+      hoy:new Date().toISOString().split('T')[0],tipo:'fraccionado',tipo_venta:'fraccionado',
+      tipo_cliente:'consumidor_final',modo:'retira',canal:'mostrador',producto_id:'FRACC_'+k,
+      cantidad:1,precio_unitario:precio,flete:0,total:precio,cliente_nombre:'Fraccionado',
+      pago:'contado',kilos:k
+    })});
     const resultado=await venta.json();
     if(!venta.ok||!resultado.ok) throw new Error(resultado.error||'No se pudo registrar la venta.');
-    cargarStock(); cargarTuboEnUso(); if(typeof cargarVentasHoy==='function') cargarVentasHoy();
+    await cargarStock(); await cargarTuboEnUso();
+    if(typeof cargarVentasHoy==='function') await cargarVentasHoy();
     alert(resultado.duplicada?'Esta operación ya estaba registrada.':'Venta registrada: '+k+' kg. Restan '+Number(resultado.restante).toFixed(2)+' kg en el tubo.');
   }catch(e){alert('No se registró la recarga: '+e.message);}
 };
