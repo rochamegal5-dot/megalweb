@@ -1939,7 +1939,7 @@ window.cambiarTubo43 = async function(){
   }catch(e){alert('Error al cambiar el tubo: '+e.message);}
 };
 
-function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
+function abrirModalIngresoInicial(prodId){ if(prodId) document.getElementById('ingInicialProd').value=prodId; mostrarCamposBalance43(); document.getElementById('modalIngresoInicial').classList.remove('hidden'); document.getElementById('modalIngresoInicial').style.display='flex'; }
 function cerrarModalIngresoInicial(){ const m=document.getElementById('modalIngresoInicial'); m.classList.add('hidden'); m.style.display='none'; }
 function mostrarCamposBalance43(){
   const es43=document.getElementById('ingInicialProd')?.value==='43.5';
