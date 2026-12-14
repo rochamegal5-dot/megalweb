@@ -20,7 +20,7 @@ export default async function handler(req, res) {
 try {
     await sql`CREATE TABLE IF NOT EXISTS deposito (producto_id TEXT PRIMARY KEY, llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, kilos_en_uso DOUBLE PRECISION DEFAULT 0, kilos_restantes DOUBLE PRECISION DEFAULT 0, para_cambio INTEGER DEFAULT 0, en_uso INTEGER DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS ventas (id TEXT PRIMARY KEY, fecha TIMESTAMP DEFAULT NOW(), producto_id TEXT, cliente_nombre TEXT, cantidad INTEGER DEFAULT 1, total DOUBLE PRECISION DEFAULT 0, flete DOUBLE PRECISION DEFAULT 0, pago TEXT DEFAULT 'contado', tipo_cliente TEXT DEFAULT 'consumidor_final', modo TEXT DEFAULT 'mostrador', repartidor_id TEXT, kilos DOUBLE PRECISION DEFAULT 0)`;
-    await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0)`;
+    await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0, proveedor_id TEXT, stock_minimo INTEGER DEFAULT 2)`;
     await sql`CREATE TABLE IF NOT EXISTS clientes (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, direccion TEXT, tipo TEXT DEFAULT 'consumidor_final')`;
     await sql`CREATE TABLE IF NOT EXISTS proveedores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, rut TEXT, direccion TEXT)`;
     await sql`CREATE TABLE IF NOT EXISTS repartidores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT)`;
@@ -29,6 +29,8 @@ try {
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_venta DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_compra DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS venta_repartidor BOOLEAN DEFAULT TRUE`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS proveedor_id TEXT`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS stock_minimo INTEGER DEFAULT 2`;
     await sql`CREATE TABLE IF NOT EXISTS stock_otros_deposito (producto_id TEXT PRIMARY KEY, cantidad INTEGER NOT NULL DEFAULT 0, actualizado_en TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS stock_otros_repartidor (id UUID PRIMARY KEY, repartidor_id TEXT NOT NULL, producto_id TEXT NOT NULL, cantidad INTEGER NOT NULL DEFAULT 0, actualizado_en TIMESTAMP DEFAULT NOW(), UNIQUE(repartidor_id, producto_id))`;
     await sql`CREATE TABLE IF NOT EXISTS movimientos_stock_otros (id TEXT PRIMARY KEY, tipo_mov TEXT NOT NULL, producto_id TEXT NOT NULL, repartidor_id TEXT DEFAULT '', cantidad INTEGER NOT NULL DEFAULT 0, referencia_id TEXT DEFAULT '', observaciones TEXT DEFAULT '', fecha TIMESTAMP DEFAULT NOW())`;
@@ -241,7 +243,12 @@ try {
         const ventaRepartidor = body.venta_repartidor === undefined ? (ex.rows[0]?.venta_repartidor ?? tipoFinal === 'gas') : Boolean(body.venta_repartidor);
         const pv = limpiar(body.precio_venta ?? body.precio ?? body.venta ?? body.precioVenta) ?? ex.rows[0]?.precio_venta ?? ex.rows[0]?.precio ?? 0;
         const pc = limpiar(body.precio_compra ?? body.compra ?? body.precioCompra) ?? ex.rows[0]?.precio_compra ?? 0;
-        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra, venta_repartidor) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}, ${ventaRepartidor}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}, venta_repartidor=${ventaRepartidor}`;
+        const proveedorFinal = body.proveedor_id === undefined ? (ex.rows[0]?.proveedor_id ?? null) : (body.proveedor_id || null);
+        const stockMinimoFinal = Math.max(0, parseInt(body.stock_minimo ?? ex.rows[0]?.stock_minimo ?? 2) || 0);
+        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra, venta_repartidor, proveedor_id, stock_minimo) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}, ${ventaRepartidor}, ${proveedorFinal}, ${stockMinimoFinal}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}, venta_repartidor=${ventaRepartidor}, proveedor_id=${proveedorFinal}, stock_minimo=${stockMinimoFinal}`;
+        if (String(tipoFinal).trim().toLowerCase() === 'otro') {
+          await sql`INSERT INTO stock_otros_deposito (producto_id, cantidad) VALUES (${idProd}, 0) ON CONFLICT (producto_id) DO NOTHING`;
+        }
         return res.status(200).json({ ok: true });
       }
 
