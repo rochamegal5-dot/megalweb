@@ -375,6 +375,43 @@ try {
 
       // === VENTAS ===
       if (table === 'ventas') {
+        if(body.accion==='cobrar_pendiente'){
+          const ventaId=String(body.id||'');
+          const metodo=String(body.metodo_pago||'');
+          const total=Number(body.total);
+          if(!ventaId||!['efectivo','transferencia','tarjeta_debito','tarjeta_credito','pago_local'].includes(metodo)||!Number.isFinite(total)||total<0){
+            return res.status(400).json({ok:false,error:'Datos de cobro inválidos.'});
+          }
+          const cobro=await sql`
+            WITH pendiente AS MATERIALIZED (
+              SELECT id,producto_id,cliente_nombre
+              FROM ventas
+              WHERE id=${ventaId} AND estado='Pendiente'
+              FOR UPDATE
+            ),
+            actualizado AS (
+              UPDATE ventas v
+              SET estado='Cobrado',metodo_pago=${metodo},pago=${metodo},total=${total}
+              FROM pendiente p
+              WHERE v.id=p.id
+              RETURNING v.id,v.producto_id,v.cliente_nombre,v.total,v.metodo_pago
+            ),
+            finanza AS (
+              INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+              SELECT CURRENT_DATE,'ingreso','Cobro de venta fiada',
+                ${'Cobro pendiente '+ventaId},total,metodo_pago
+              FROM actualizado WHERE total<>0
+              RETURNING id
+            )
+            SELECT id,total,metodo_pago FROM actualizado
+          `;
+          if(!cobro.rows.length){
+            const existente=await sql`SELECT estado,total FROM ventas WHERE id=${ventaId}`;
+            if(existente.rows[0]?.estado==='Cobrado') return res.status(200).json({ok:true,duplicada:true,total:existente.rows[0].total});
+            return res.status(404).json({ok:false,error:'No se encontró una venta pendiente para cobrar.'});
+          }
+          return res.status(200).json({ok:true,id:ventaId,total:cobro.rows[0].total});
+        }
         const vid = body.id || 'v_' + Date.now();
         const pidRaw = String(body.producto_id || '');
         const pidU = pidRaw.toUpperCase();
@@ -433,7 +470,7 @@ try {
             finanza AS (
               INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
               SELECT CURRENT_DATE,'ingreso','Venta',${'Venta fraccionada '+pidRaw},${totalRegistro},${pagoParaGuardar}
-              FROM descuento WHERE ${totalRegistro} <> 0
+              FROM descuento WHERE ${totalRegistro} <> 0 AND ${body.estado||'Cobrado'}<>'Pendiente' AND ${pagoParaGuardar}<>'fiado'
               RETURNING id
             )
             SELECT kilos_en_uso AS restante FROM descuento
@@ -513,7 +550,7 @@ try {
             finanza AS (
               INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
               SELECT CURRENT_DATE,'ingreso','Venta',${'Venta APK '+pidRaw},${totalRegistro},${pagoParaGuardar}
-              FROM actualizado WHERE ${totalRegistro}<>0
+              FROM actualizado WHERE ${totalRegistro}<>0 AND ${body.estado||'Cobrado'}<>'Pendiente' AND ${pagoParaGuardar}<>'fiado'
               RETURNING id
             )
             SELECT llenas,vacias,defectuosas FROM actualizado
@@ -582,7 +619,7 @@ try {
             finanza AS (
               INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
               SELECT CURRENT_DATE,'ingreso','Venta',${'Venta '+pidRaw},${totalRegistro},${pagoParaGuardar}
-              FROM actualizado WHERE ${totalRegistro}<>0
+              FROM actualizado WHERE ${totalRegistro}<>0 AND ${body.estado||'Cobrado'}<>'Pendiente' AND ${pagoParaGuardar}<>'fiado'
               RETURNING id
             )
             SELECT producto_id FROM actualizado
@@ -602,7 +639,7 @@ try {
           finanza AS (
             INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
             SELECT CURRENT_DATE,'ingreso','Venta',${'Venta '+pidRaw},${totalRegistro},${pagoParaGuardar}
-            FROM venta WHERE ${totalRegistro}<>0
+            FROM venta WHERE ${totalRegistro}<>0 AND ${body.estado||'Cobrado'}<>'Pendiente' AND ${pagoParaGuardar}<>'fiado'
             RETURNING id
           )
           SELECT id FROM venta
