@@ -212,6 +212,7 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       <th style="padding:8px;border:1px solid #1f2937">ID</th>
       <th style="padding:8px;border:1px solid #1f2937">Nombre</th>
       <th style="padding:8px;border:1px solid #1f2937">Tipo</th>
+      <th style="padding:8px;border:1px solid #1f2937">Venta repartidor</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Compra</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Venta</th>
       <th style="padding:8px;border:1px solid #1f2937;text-align:right">Ganancia</th>
@@ -227,8 +228,9 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
     <input type="hidden" id="prodId">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0">
       <div><label style="font-size:11px">ID / Código *</label><input type="text" id="prodCodigo" placeholder="Ej: 13, 11, 45, REGULADOR" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
-      <div><label style="font-size:11px">Tipo</label><select id="prodTipo" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"><option value="gas">GAS 11/13/45</option><option value="tubo">TUBO 43.5</option><option value="otro">OTROS / ACCESORIO</option></select></div>
+      <div><label style="font-size:11px">Tipo</label><select id="prodTipo" onchange="actualizarVentaRepartidorProducto()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"><option value="gas">GAS 11/13/45</option><option value="tubo">TUBO 43.5</option><option value="otro">OTROS / ACCESORIO</option></select></div>
     </div>
+    <div style="margin:10px 0;padding:10px;background:#0f172a;border:1px solid #334155;border-radius:8px"><label style="display:flex;gap:8px;align-items:center;font-size:12px;font-weight:bold;color:#fff"><input type="checkbox" id="prodVentaRepartidor" style="width:18px;height:18px"> Habilitar venta por repartidor</label><p id="prodVentaRepartidorAyuda" style="font-size:10px;color:#cbd5e1;margin-top:5px">Solo productos habilitados aparecerán en la APK.</p></div>
     <div style="margin-bottom:10px"><label style="font-size:11px">Nombre</label><input type="text" id="prodNombre" placeholder="Ej: Garrafa 13kg Megal" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
     
     <div style="background:#0f172a;padding:12px;border-radius:8px;margin-bottom:10px;border:1px solid #334155">
@@ -898,6 +900,36 @@ function gpsLat(p){ return parseFloat(p.lat ?? p.latitude ?? 0) || 0; }
 function gpsLng(p){ return parseFloat(p.lng ?? p.longitude ?? 0) || 0; }
 function gpsVel(p){ return parseFloat(p.velocidad ?? p.speed ?? 0) || 0; }
 function gpsFecha(p){ return new Date(p.created_at || p.fecha_hora || p.timestamp || Date.now()); }
+
+// Devuelve la etiqueta del punto de referencia más cercano si está a 2 metros o menos.
+async function cargarPuntosRefParaGps(){
+  try{
+    const [rRef,rRuta]=await Promise.all([
+      fetch('/api/postgres?table=puntos_ref',{cache:'no-store'}),
+      fetch('/api/postgres?table=puntos_ruta',{cache:'no-store'})
+    ]);
+    const [jRef,jRuta]=await Promise.all([rRef.json(),rRuta.json()]);
+    const referencias=Array.isArray(jRef.data)?jRef.data:[];
+    const encontrados=(Array.isArray(jRuta.data)?jRuta.data:[])
+      .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
+      .map(p=>({...p,_origen:'puntos_ruta',direccion:'Encontrado / Prospecto'}));
+    return [...referencias,...encontrados];
+  }catch(e){ console.warn('No se pudieron cargar los puntos GPS',e); return []; }
+}
+function ubicacionObservacionGps(lat,lng,puntosRef=[]){
+  const R=6371000, rad=v=>v*Math.PI/180;
+  let cercano=null, menor=Infinity;
+  (puntosRef||[]).forEach(p=>{
+    const plat=parseFloat(p.lat ?? p.latitud), plng=parseFloat(p.lng ?? p.longitud);
+    if(!Number.isFinite(plat)||!Number.isFinite(plng)) return;
+    const dLat=rad(plat-lat), dLng=rad(plng-lng);
+    const a=Math.sin(dLat/2)**2+Math.cos(rad(lat))*Math.cos(rad(plat))*Math.sin(dLng/2)**2;
+    const d=2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    if(d<menor){menor=d;cercano=p;}
+  });
+  if(cercano && menor<=2) return '📍 '+(cercano.nombre||cercano.etiqueta||cercano.id);
+  return '📍 '+Number(lat).toFixed(5)+', '+Number(lng).toFixed(5);
+}
 function asegurarLeaflet(cb){
   if(window.L){ cb(); return; }
   const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(l);
@@ -905,7 +937,7 @@ function asegurarLeaflet(cb){
 }
 function crearMapa(id, lat, lng){
   // CORREGIDO: zoom 12 = Rocha ciudad entera, de ahi alejas y ves el mundo
-  const m=L.map(id).setView([lat,lng],12);
+  const m=L.map(id).setView([lat,lng],14);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(m);
   return m;
 }
@@ -1013,12 +1045,22 @@ function activarModoPunto() {
 
 async function cargarPuntosRefGps(){
   try{
-    const r=await fetch('/api/postgres?table=puntos_ref');
-    const j=await r.json(); const pts=j.data||[];
+    const [rRef,rRuta]=await Promise.all([
+      fetch('/api/postgres?table=puntos_ref',{cache:'no-store'}),
+      fetch('/api/postgres?table=puntos_ruta',{cache:'no-store'})
+    ]);
+    const [jRef,jRuta]=await Promise.all([rRef.json(),rRuta.json()]);
+    const referencias=Array.isArray(jRef.data)?jRef.data:[];
+    const encontrados=(Array.isArray(jRuta.data)?jRuta.data:[])
+      .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
+      .map(p=>({...p,_origen:'puntos_ruta',direccion:'Encontrado / Prospecto'}));
+    const pts=[...referencias,...encontrados];
     const div=document.getElementById('gpsPuntosRef');
-    if(div) div.innerHTML=pts.length?pts.map(p=>`📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`).join('<br>'):'Sin puntos cargados. Apretá 📍 Agregar punto y hacé clic en el mapa.';
+    if(div) div.innerHTML=pts.length?pts.map(p=>p._origen==='puntos_ruta'
+      ? `🟣 <b>${p.nombre||p.id}</b> — Encontrado / Prospecto`
+      : `📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`).join('<br>'):'Sin puntos cargados. Apretá 📍 Agregar punto y hacé clic en el mapa.';
     return pts;
-  }catch(e){ return []; }
+  }catch(e){ console.warn('Error cargando puntos del mapa',e); return []; }
 }
 
  
@@ -1037,7 +1079,10 @@ async function cargarPuntosRefGps(){
         // Color por categoría que viene en direccion "Comercio - nota"
     let color = '#F59E0B';
     const dir = (p.direccion || '').toLowerCase();
-    if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
+    const tipo = String(p.tipo||'').toLowerCase();
+    const categoria = String(p.categoria||'').toLowerCase();
+    if(tipo==='encontrado' || categoria==='prospecto' || p._origen==='puntos_ruta') color = '#A855F7'; // encontrado/prospecto
+    else if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
     else if(dir.includes('local')) color = '#22C55E'; // verde
     else if(dir.includes('encontrado')) color = '#A855F7'; // violeta
     else if(dir.includes('cliente')) color = '#3B82F6'; // azul
@@ -1054,7 +1099,7 @@ async function cargarPuntosRefGps(){
 
     const m = L.marker([lat, lng], { icon: icono })
       .addTo(mapa)
-      .bindPopup(`<b>📍 ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
+      .bindPopup(`<b>${p._origen==='puntos_ruta'?'🟣 Encontrado:':'📍'} ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
     window.gpsPuntosMarkers.push(m);
   });
@@ -1175,6 +1220,7 @@ async function cargarGpsHistorico(){
     gpsHistPuntos=todos;
 
 // 👇 OBSERVACIONES - acá sí existe todos
+const puntosRefHist = await cargarPuntosRefParaGps();
 const obsHist = generarObservacionesGps(todos);
 const divHist = document.getElementById('gpsObsHist');
 const totalParadas = obsHist.filter(o => o.tipo === 'parada').length;
@@ -1184,7 +1230,7 @@ if(divHist){
   else divHist.innerHTML = `<div style="margin-bottom:10px;"><b>🛑 ${totalParadas} detenciones en 0 | ⚠️ ${totalExcesos} excesos de velocidad</b></div>` + obsHist.map(o => {
     const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
     const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | ${ubicacionObservacionGps(o.lat,o.lng,puntosRefHist)}</small></div>`;
   }).join('');
 }
 
@@ -1195,6 +1241,15 @@ if(divHist){
       if(!todos.length){ document.getElementById('gpsHistResumen').innerHTML='Sin registros ese día para ese repartidor.'; return; }
       const coords=todos.map(p=>[gpsLat(p), gpsLng(p)]).filter(c=>c[0]&&c[1]);
       gpsRecorridoLine=L.polyline(coords,{color:'#0ea5e9',weight:4}).addTo(gpsMapaHist);
+      gpsParadasMarkers.forEach(m=>{try{gpsMapaHist.removeLayer(m)}catch(e){}}); gpsParadasMarkers=[];
+      const paradasHist=obsHist.filter(o=>o.tipo==='parada');
+      paradasHist.forEach(o=>{
+        if(!Number.isFinite(Number(o.lat))||!Number.isFinite(Number(o.lng))||(!Number(o.lat)&&!Number(o.lng))) return;
+        const lugar=ubicacionObservacionGps(o.lat,o.lng,puntosRefHist);
+        const mk=L.circleMarker([Number(o.lat),Number(o.lng)],{radius:8,color:'#92400e',weight:2,fillColor:'#f59e0b',fillOpacity:.95}).addTo(gpsMapaHist)
+          .bindPopup('<b>🛑 '+lugar+'</b><br>'+o.repartidor+'<br>'+o.texto+'<br>'+formatoHoraGps(o.inicio)+' a '+formatoHoraGps(o.fin));
+        gpsParadasMarkers.push(mk);
+      });
       gpsMapaHist.fitBounds(gpsRecorridoLine.getBounds());
       let km=0, vmax=0; for(let i=1;i<todos.length;i++){ const a=todos[i-1], b=todos[i]; const d=Math.sqrt(Math.pow((gpsLat(b)-gpsLat(a))*111,2)+Math.pow((gpsLng(b)-gpsLng(a))*111*Math.cos(gpsLat(a)*Math.PI/180),2)); km+=d; vmax=Math.max(vmax, gpsVel(b)); }
       document.getElementById('gpsHistResumen').innerHTML=`<b>Recorrido ${fecha}</b><br>📍 Puntos: ${todos.length} &nbsp; 🛣 Distancia aprox: ${km.toFixed(1)} km &nbsp; 🚀 Vel. máx: ${vmax.toFixed(0)} km/h<br>🕒 Primero: ${gpsFecha(todos[0]).toLocaleTimeString('es-UY')} - Último: ${gpsFecha(todos[todos.length-1]).toLocaleTimeString('es-UY')}`;
@@ -1202,7 +1257,7 @@ if(divHist){
     });
   }catch(e){ console.log('GPS hist error',e); }
 }
-let gpsPlayIdx=0, gpsPlayTimer=null;
+let gpsPlayIdx=0, gpsPlayTimer=null, gpsParadasMarkers=[];
 function reproducirRecorridoGps(){
   if(!gpsHistPuntos.length){ alert('Primero cargá un recorrido'); return; }
   if(gpsPlayTimer) clearInterval(gpsPlayTimer);
@@ -1227,13 +1282,18 @@ async function cargarInformeDiaGps(){
     }
 
     // 👇 OBSERVACIONES ADENTRO DEL TRY, porque acá sí existe todos
+    const puntosRefInforme = await cargarPuntosRefParaGps();
     const obs = generarObservacionesGps(todos);
+    const paradasInforme=obs.filter(o=>o.tipo==='parada');
+    html += `<h3 style="margin-top:16px;">🛑 Lugares donde se detuvo el repartidor</h3>`;
+    if(!paradasInforme.length) html += `<div>Sin detenciones prolongadas registradas.</div>`;
+    else html += paradasInforme.map(o => `<div style="border-left:4px solid #f59e0b;background:#fffbeb;color:#78350f;padding:8px 10px;margin-bottom:6px;border-radius:8px;"><b>${o.repartidor}</b> — ${ubicacionObservacionGps(o.lat,o.lng,puntosRefInforme)}<br>${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)}</small></div>`).join('');
     html += `<h3 style="margin-top:16px;">🔍 Observaciones del día</h3>`;
     if(!obs.length) html += `<div>✅ Sin observaciones: sin detenciones en 0 ni excesos de velocidad.</div>`;
     else html += obs.map(o => {
       const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
       const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | ${ubicacionObservacionGps(o.lat,o.lng,puntosRefInforme)}</small></div>`;
     }).join('');
 
     // 👇 TAMBIÉN actualiza el div separado si lo tenés en el HTML
@@ -1378,7 +1438,7 @@ async function cargarProductosCatalogo(){
 
 function renderProductosTabla(lista){
   const tbody=document.getElementById('tablaProductos'); if(!tbody) return;
-  if(!lista.length){ tbody.innerHTML='<tr><td colspan="8" style="padding:12px;color:#64748b;text-align:center">Sin productos</td></tr>'; return; }
+  if(!lista.length){ tbody.innerHTML='<tr><td colspan="9" style="padding:12px;color:#64748b;text-align:center">Sin productos</td></tr>'; return; }
   tbody.innerHTML=lista.map(p=>{
     const compra=parseFloat(p.precio_compra)||0;
     const venta=parseFloat(p.precio_venta)||0;
@@ -1389,7 +1449,8 @@ function renderProductosTabla(lista){
       <td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b></td>
       <td style="padding:8px;border:1px solid #1f2937">${p.nombre||'-'}<br><span style="font-size:10px;color:#64748b">Prov: ${p.proveedor_id||'-'} | Min: ${p.stock_minimo||2}</span></td>
       <td style="padding:8px;border:1px solid #1f2937"><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${p.tipo||'gas'}</span></td>
-      <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#94a3b8">$${compra}</td>
+      <td style="padding:8px;border:1px solid #1f2937;text-align:center">${p.tipo==='tubo'?'No':(p.venta_repartidor===false?'No':'Sí')}</td>
+      <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#94a3b8">${compra}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e;font-weight:bold">$${venta}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:right;color:${gan>=0?'#22c55e':'#ef4444'};font-weight:bold">$${gan}</td>
       <td style="padding:8px;border:1px solid #1f2937;text-align:center"><b style="color:${colorMargen}">${margen}%</b></td>
@@ -1416,11 +1477,22 @@ function calcularGananciaProd(){
   const mEl=document.getElementById('prodMargenTexto'); if(mEl){ mEl.textContent=margen.toFixed(1)+'%'; mEl.style.color=margen>=30?'#22c55e':margen>=15?'#f59e0b':'#ef4444'; }
 }
 
+function actualizarVentaRepartidorProducto(valorInicial){
+  const tipo=document.getElementById('prodTipo').value;
+  const chk=document.getElementById('prodVentaRepartidor');
+  const ayuda=document.getElementById('prodVentaRepartidorAyuda');
+  const esTubo=tipo==='tubo';
+  const valorPrevio=chk.checked, estabaBloqueado=chk.disabled;
+  chk.disabled=esTubo;
+  chk.checked=esTubo?false:(valorInicial!==undefined?Boolean(valorInicial):(estabaBloqueado?true:valorPrevio));
+  ayuda.textContent=esTubo?'El tubo de 43,5 kg pertenece a Gas, pero no está habilitado para venta por repartidor.':'Los productos habilitados se podrán cargar en la camioneta y vender desde la APK.';
+}
 function abrirModalProducto(){ 
   document.getElementById('prodId').value=''; 
   document.getElementById('prodCodigo').value=''; 
   document.getElementById('prodNombre').value=''; 
   document.getElementById('prodTipo').value='gas';
+  actualizarVentaRepartidorProducto(true);
   document.getElementById('prodCompra').value=''; 
   document.getElementById('prodVenta').value='';
   document.getElementById('prodProveedor').value='';
@@ -1436,6 +1508,7 @@ function editarProducto(id){
   document.getElementById('prodCodigo').value=p.id; 
   document.getElementById('prodNombre').value=p.nombre||''; 
   document.getElementById('prodTipo').value=p.tipo||'gas';
+  actualizarVentaRepartidorProducto(p.venta_repartidor !== undefined ? p.venta_repartidor : (p.tipo||'gas')!=='tubo');
   document.getElementById('prodCompra').value=p.precio_compra||0;
   document.getElementById('prodVenta').value=p.precio_venta||0;
   document.getElementById('prodProveedor').value=p.proveedor_id||'';
@@ -1452,6 +1525,7 @@ async function guardarProducto(){
   const precio_venta=parseFloat(document.getElementById('prodVenta').value)||0;
   const proveedor_id=document.getElementById('prodProveedor').value || null;
   const stock_minimo=parseInt(document.getElementById('prodStockMin').value)||2;
+  const venta_repartidor=document.getElementById('prodTipo').value==='tubo'?false:document.getElementById('prodVentaRepartidor').checked;
   const prodIdExistente=document.getElementById('prodId').value.trim();
   if(!codigo) return alert('Código obligatorio');
   if(precio_venta<=0) return alert('Precio venta debe ser >0');
@@ -1459,7 +1533,7 @@ async function guardarProducto(){
   const esEdicion = prodIdExistente !== '';
   const metodo = esEdicion ? 'PUT' : 'POST';
   const url = esEdicion ? API+'?table=productos&id='+encodeURIComponent(codigo) : API+'?table=productos';
-  const resp = await fetch(url,{method:metodo, headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:codigo, nombre, tipo, precio_compra, precio_venta, precio:precio_venta, proveedor_id, stock_minimo})}); 
+  const resp = await fetch(url,{method:metodo, headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:codigo, nombre, tipo, venta_repartidor, precio_compra, precio_venta, precio:precio_venta, proveedor_id, stock_minimo})}); 
   if(!resp.ok){ alert('No se pudo guardar. Reintentá.'); return; }
 
   // 1. Cerrar modal
@@ -1741,24 +1815,36 @@ window.cargarStock = async function(){
       }).join('');
     }
 
-    // OTROS - SOLO LISTADO, sin FRACC y sin 11/13/45/43.5 - SIN DUPLICADOS
-    const otrosFinal = productos
-      .filter(p=> !['11','13','45','43.5','43'].includes(String(p.id)))
-      .filter(p=> !String(p.id).toLowerCase().startsWith('fracc'));
-
+    // OTROS: inventario independiente por unidades, sin mezclar con envases de gas.
+    const otrosFinal = productos.filter(p=>String(p.tipo||'otro').toLowerCase()==='otro' && !String(p.id).toLowerCase().startsWith('fracc'));
+    const rOtros = await fetch(API+'?table=stock_otros_deposito',{cache:'no-store'});
+    const stockOtros = (await rOtros.json()).data || [];
     const tablaOtros = document.getElementById('tablaStockOtros');
     if(tablaOtros){
       tablaOtros.innerHTML = otrosFinal.length ? otrosFinal.map(p=>{
-        const depItem = dep.find(d=> String(d.producto_id).toLowerCase()===String(p.id).toLowerCase());
-        const stock = depItem ? (parseInt(depItem.llenas)||0) : 0;
-        const stockMin = parseInt(p.stock_minimo)||2;
-        return `<tr style="${stock<=stockMin?'background:rgba(239,68,68,0.08)':''}"><td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b> ${p.nombre||''}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center;color:${stock<=stockMin?'#ef4444':'#22c55e'}">${stock}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stockMin}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right">$${p.precio_compra||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e">$${p.precio_venta||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stock<=stockMin?'<span style="color:#ef4444">🔴 Bajo</span>':'<span style="color:#22c55e">🟢 OK</span>'}</td><td style="padding:8px;border:1px solid #1f2937"><button onclick="abrirModalIngresoInicial('${p.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
+        const fila=stockOtros.find(x=>String(x.producto_id)===String(p.id));
+        const stock=parseInt(fila?.cantidad)||0, stockMin=parseInt(p.stock_minimo)||2;
+        return `<tr style="${stock<=stockMin?'background:rgba(239,68,68,0.08)':''}"><td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b> ${p.nombre||''}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center;color:${stock<=stockMin?'#ef4444':'#22c55e'}">${stock}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stockMin}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right">$${p.precio_compra||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e">$${p.precio_venta||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stock<=stockMin?'<span style="color:#ef4444">🔴 Bajo</span>':'<span style="color:#22c55e">🟢 OK</span>'}</td><td style="padding:8px;border:1px solid #1f2937"><button onclick="ajustarStockOtro('${p.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
       }).join('') : '<tr><td colspan="7" style="padding:12px;text-align:center;color:#64748b">Sin otros productos</td></tr>';
     }
 
   }catch(e){ 
     console.error('cargarStock',e); 
   }
+};
+
+window.ajustarStockOtro = async function(productoId){
+  const actualResp=await fetch(API+'?table=stock_otros_deposito',{cache:'no-store'});
+  const actuales=(await actualResp.json()).data||[];
+  const actual=parseInt(actuales.find(x=>String(x.producto_id)===String(productoId))?.cantidad)||0;
+  const valor=prompt('Cantidad actual en depósito para '+productoId+':',String(actual));
+  if(valor===null) return;
+  const cantidad=parseInt(valor);
+  if(!Number.isInteger(cantidad)||cantidad<0){alert('Ingresá una cantidad válida (0 o más).');return;}
+  // El backend actualiza el saldo y registra el movimiento en una única transacción.
+  const r=await fetch(API+'?table=stock_otros_deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'ajustar',id:'OTR_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),producto_id:productoId,cantidad,observaciones:'Ajuste de inventario desde web',fecha:new Date().toISOString()})});
+  const j=await r.json(); if(!r.ok||!j.ok){alert(j.error||'No se pudo actualizar el stock.');return;}
+  await cargarStock();
 };
 
 

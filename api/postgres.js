@@ -20,7 +20,7 @@ export default async function handler(req, res) {
 try {
     await sql`CREATE TABLE IF NOT EXISTS deposito (producto_id TEXT PRIMARY KEY, llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, kilos_en_uso DOUBLE PRECISION DEFAULT 0, kilos_restantes DOUBLE PRECISION DEFAULT 0, para_cambio INTEGER DEFAULT 0, en_uso INTEGER DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS ventas (id TEXT PRIMARY KEY, fecha TIMESTAMP DEFAULT NOW(), producto_id TEXT, cliente_nombre TEXT, cantidad INTEGER DEFAULT 1, total DOUBLE PRECISION DEFAULT 0, flete DOUBLE PRECISION DEFAULT 0, pago TEXT DEFAULT 'contado', tipo_cliente TEXT DEFAULT 'consumidor_final', modo TEXT DEFAULT 'mostrador', repartidor_id TEXT, kilos DOUBLE PRECISION DEFAULT 0)`;
-    await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0)`;
+    await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0, proveedor_id TEXT, stock_minimo INTEGER DEFAULT 2)`;
     await sql`CREATE TABLE IF NOT EXISTS clientes (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, direccion TEXT, tipo TEXT DEFAULT 'consumidor_final')`;
     await sql`CREATE TABLE IF NOT EXISTS proveedores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, rut TEXT, direccion TEXT)`;
     await sql`CREATE TABLE IF NOT EXISTS repartidores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT)`;
@@ -28,6 +28,12 @@ try {
     await sql`ALTER TABLE repartidores ADD COLUMN IF NOT EXISTS telefono TEXT DEFAULT ''`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_venta DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS precio_compra DOUBLE PRECISION DEFAULT 0`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS venta_repartidor BOOLEAN DEFAULT TRUE`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS proveedor_id TEXT`;
+    await sql`ALTER TABLE productos ADD COLUMN IF NOT EXISTS stock_minimo INTEGER DEFAULT 2`;
+    await sql`CREATE TABLE IF NOT EXISTS stock_otros_deposito (producto_id TEXT PRIMARY KEY, cantidad INTEGER NOT NULL DEFAULT 0, actualizado_en TIMESTAMP DEFAULT NOW())`;
+    await sql`CREATE TABLE IF NOT EXISTS stock_otros_repartidor (id UUID PRIMARY KEY, repartidor_id TEXT NOT NULL, producto_id TEXT NOT NULL, cantidad INTEGER NOT NULL DEFAULT 0, actualizado_en TIMESTAMP DEFAULT NOW(), UNIQUE(repartidor_id, producto_id))`;
+    await sql`CREATE TABLE IF NOT EXISTS movimientos_stock_otros (id TEXT PRIMARY KEY, tipo_mov TEXT NOT NULL, producto_id TEXT NOT NULL, repartidor_id TEXT DEFAULT '', cantidad INTEGER NOT NULL DEFAULT 0, referencia_id TEXT DEFAULT '', observaciones TEXT DEFAULT '', fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS finanzas (id SERIAL PRIMARY KEY, fecha DATE DEFAULT CURRENT_DATE, tipo TEXT, categoria TEXT, descripcion TEXT, monto DOUBLE PRECISION DEFAULT 0, metodo_pago TEXT DEFAULT 'contado')`;
     await sql`ALTER TABLE deposito ADD COLUMN IF NOT EXISTS kilos_restantes DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS kilos DOUBLE PRECISION DEFAULT 0`;
@@ -50,6 +56,8 @@ try {
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS canal TEXT DEFAULT 'mostrador'`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT 'solo_gas'`;
     await sql`CREATE TABLE IF NOT EXISTS gps_locations (id SERIAL PRIMARY KEY, repartidor_id TEXT, device_id TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, velocidad DOUBLE PRECISION, speed DOUBLE PRECISION, bateria DOUBLE PRECISION, battery DOUBLE PRECISION, fecha_local TEXT, hoy TEXT, created_at TIMESTAMPTZ DEFAULT NOW())`;
+    await sql`ALTER TABLE gps_locations ADD COLUMN IF NOT EXISTS client_event_id TEXT`;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS gps_locations_client_event_id_uidx ON gps_locations (client_event_id) WHERE client_event_id IS NOT NULL`;
     await sql`CREATE TABLE IF NOT EXISTS puntos_ref (id TEXT PRIMARY KEY, nombre TEXT, direccion TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, latitud DOUBLE PRECISION, longitud DOUBLE PRECISION)`;
     await sql`CREATE TABLE IF NOT EXISTS cierres (id TEXT PRIMARY KEY, repartidor_id TEXT DEFAULT '', tipo TEXT DEFAULT 'parcial', monto DOUBLE PRECISION DEFAULT 0, detalle TEXT DEFAULT '', total_vendido DOUBLE PRECISION DEFAULT 0, fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS jornadas (id TEXT PRIMARY KEY, repartidor_id TEXT DEFAULT '', fecha TEXT DEFAULT '', hora_salida TEXT DEFAULT '', hora_cierre TEXT DEFAULT '', km_inicio INTEGER DEFAULT 0, stock_11_inicial INTEGER DEFAULT 0, stock_13_inicial INTEGER DEFAULT 0, stock_45_inicial INTEGER DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, estado TEXT DEFAULT 'abierta')`;
@@ -104,6 +112,9 @@ try {
       else if (table === 'stock_deposito') rows = (await sql`SELECT * FROM stock_deposito ORDER BY producto_id`).rows;
       else if (table === 'jornadas') rows = (await sql`SELECT * FROM jornadas ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'stock_camioneta') rows = (await sql`SELECT * FROM stock_camioneta`).rows;
+      else if (table === 'stock_otros_deposito') rows = (await sql`SELECT * FROM stock_otros_deposito ORDER BY producto_id`).rows;
+      else if (table === 'stock_otros_repartidor') rows = (await sql`SELECT * FROM stock_otros_repartidor ORDER BY repartidor_id, producto_id`).rows;
+      else if (table === 'movimientos_stock_otros') rows = (await sql`SELECT * FROM movimientos_stock_otros ORDER BY fecha DESC LIMIT 1000`).rows;
       else if (table === 'stock_') rows = (await sql`SELECT * FROM stock_`).rows;
       else if (table === 'movimientos_stock') rows = (await sql`SELECT * FROM movimientos_stock ORDER BY fecha DESC LIMIT 500`).rows;
       else if (table === 'puntos_ruta') rows = (await sql`SELECT * FROM puntos_ruta ORDER BY nombre`).rows;
@@ -183,6 +194,12 @@ try {
 
       // === VENTAS ===
       if (table === 'ventas') {
+        if (body.tipo_venta === 'venta_otro' && (body.origen === 'app' || body.canal === 'app')) {
+          const fecha = body.fecha || body.fecha_hora || new Date().toISOString();
+          const operacion = await sql`SELECT registrar_venta_otro(${String(body.id || '')}, ${fecha}, ${String(body.repartidor_id || '')}, ${String(body.producto_id || '')}, ${String(body.cliente_id || '')}, ${String(body.cliente_nombre || body.cliente || 'Cliente')}, ${String(body.tipo_cliente || 'consumidor_final')}, ${parseInt(body.cantidad) || 0}, ${parseFloat(body.total) || 0}, ${String(body.metodo_pago || body.pago || 'efectivo')}, ${String(body.estado || 'Cobrado')}) AS result`;
+          const resultado = operacion.rows[0]?.result || { ok: false, error: 'No se pudo registrar la venta de Otros' };
+          return res.status(resultado.ok ? 200 : 409).json(resultado);
+        }
         const vid = body.id || 'v_' + Date.now();
         const pidRaw = String(body.producto_id || '');
         const pidU = pidRaw.toUpperCase();
@@ -229,9 +246,15 @@ try {
         const ex = await sql`SELECT * FROM productos WHERE id=${idProd}`;
         const nombreFinal = body.nombre ?? ex.rows[0]?.nombre ?? '';
         const tipoFinal = body.tipo ?? ex.rows[0]?.tipo ?? 'gas';
+        const ventaRepartidor = body.venta_repartidor === undefined ? (ex.rows[0]?.venta_repartidor ?? tipoFinal === 'gas') : Boolean(body.venta_repartidor);
         const pv = limpiar(body.precio_venta ?? body.precio ?? body.venta ?? body.precioVenta) ?? ex.rows[0]?.precio_venta ?? ex.rows[0]?.precio ?? 0;
         const pc = limpiar(body.precio_compra ?? body.compra ?? body.precioCompra) ?? ex.rows[0]?.precio_compra ?? 0;
-        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}`;
+        const proveedorFinal = body.proveedor_id === undefined ? (ex.rows[0]?.proveedor_id ?? null) : (body.proveedor_id || null);
+        const stockMinimoFinal = Math.max(0, parseInt(body.stock_minimo ?? ex.rows[0]?.stock_minimo ?? 2) || 0);
+        await sql`INSERT INTO productos (id, nombre, tipo, precio, precio_venta, precio_compra, venta_repartidor, proveedor_id, stock_minimo) VALUES (${idProd}, ${nombreFinal}, ${tipoFinal}, ${pv}, ${pv}, ${pc}, ${ventaRepartidor}, ${proveedorFinal}, ${stockMinimoFinal}) ON CONFLICT (id) DO UPDATE SET nombre=${nombreFinal}, tipo=${tipoFinal}, precio=${pv}, precio_venta=${pv}, precio_compra=${pc}, venta_repartidor=${ventaRepartidor}, proveedor_id=${proveedorFinal}, stock_minimo=${stockMinimoFinal}`;
+        if (String(tipoFinal).trim().toLowerCase() === 'otro') {
+          await sql`INSERT INTO stock_otros_deposito (producto_id, cantidad) VALUES (${idProd}, 0) ON CONFLICT (producto_id) DO NOTHING`;
+        }
         return res.status(200).json({ ok: true });
       }
 
@@ -248,8 +271,25 @@ try {
         const bat = parseFloat(body.bateria ?? body.battery ?? 0) || 0;
         const repId = String(body.repartidor_id || body.device_id || body.repartidor || '');
         const fechaLocal = body.fecha_local || body.hoy || new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
-        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal})`;
-        return res.status(200).json({ ok: true });
+        const eventId = typeof body.event_id === 'string' && body.event_id.trim() ? body.event_id.trim() : null;
+        const capturedAt = body.timestamp ? new Date(body.timestamp) : new Date();
+        const createdAt = Number.isNaN(capturedAt.getTime()) ? new Date() : capturedAt;
+        // No recuperar ni insertar ubicaciones con más de 48 horas.
+        // La respuesta OK permite que Android retire el evento vencido de su cola.
+        if (createdAt.getTime() < Date.now() - 48 * 60 * 60 * 1000) {
+          return res.status(200).json({ ok: true, expired: true });
+        }
+        const inserted = await sql`
+          INSERT INTO gps_locations
+            (client_event_id, repartidor_id, device_id, lat, lng, latitude, longitude,
+             velocidad, speed, bateria, battery, fecha_local, hoy, created_at)
+          VALUES
+            (${eventId}, ${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng},
+             ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${createdAt.toISOString()})
+          ON CONFLICT (client_event_id) WHERE client_event_id IS NOT NULL DO NOTHING
+          RETURNING id
+        `;
+        return res.status(200).json({ ok: true, duplicate: inserted.rows.length === 0 });
       }
 
       if (table === 'puntos_ref') { await sql`INSERT INTO puntos_ref (id, nombre, direccion, lat, lng, latitud, longitud) VALUES (${body.id}, ${body.nombre}, ${body.direccion||''}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}, direccion=${body.direccion||''}`; return res.status(200).json({ ok: true }); }
@@ -261,6 +301,43 @@ try {
       }
       if (table === 'jornadas') { await sql`INSERT INTO jornadas (id, repartidor_id, fecha, hora_salida, hora_cierre, km_inicio, stock_11_inicial, stock_13_inicial, stock_45_inicial, cambio_inicial, estado) VALUES (${body.id}, ${body.repartidor_id||''}, ${body.fecha||''}, ${body.hora_salida||''}, ${body.hora_cierre||''}, ${parseInt(body.km_inicio)||0}, ${parseInt(body.stock_11_inicial)||0}, ${parseInt(body.stock_13_inicial)||0}, ${parseInt(body.stock_45_inicial)||0}, ${parseFloat(body.cambio_inicial)||0}, ${body.estado||'abierta'}) ON CONFLICT (id) DO UPDATE SET estado=${body.estado||'abierta'}, hora_cierre=${body.hora_cierre||''}`; return res.status(200).json({ ok: true }); }
       if (table === 'stock_camioneta') { await sql`INSERT INTO stock_camioneta (id, repartidor_id, producto_id, llenas, vacias, defectuosas) VALUES (${body.id}, ${body.repartidor_id||''}, ${String(body.producto_id||'')}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}) ON CONFLICT (id) DO UPDATE SET llenas=${parseInt(body.llenas)||0}, vacias=${parseInt(body.vacias)||0}, defectuosas=${parseInt(body.defectuosas)||0}`; return res.status(200).json({ ok: true }); }
+      // El ajuste de depósito usa una función SQL para guardar saldo y movimiento atómicamente.
+      if (table === 'stock_otros_deposito') {
+        if (body.accion === 'cargar_jornada') {
+          const referencia=String(body.referencia_id||''), repartidor=String(body.repartidor_id||'');
+          const items=Array.isArray(body.items)?body.items:[];
+          if(!referencia||!repartidor||!items.length)
+            return res.status(400).json({ok:false,error:'Datos de carga de jornada incompletos'});
+          const operacion=await sql`SELECT cargar_otros_jornada(${referencia},${repartidor},${JSON.stringify(items)}::jsonb) AS result`;
+          const resultado=operacion.rows[0]?.result||{ok:false,error:'No se pudo cargar el inventario Otros'};
+          return res.status(resultado.ok?200:409).json(resultado);
+        }
+        if (body.accion === 'ajustar') {
+          const pid=String(body.producto_id||''), movId=String(body.id||'');
+          const cantidad=Number(body.cantidad);
+          if(!pid||!movId||!Number.isInteger(cantidad)||cantidad<0)
+            return res.status(400).json({ok:false,error:'Datos de ajuste inválidos'});
+          const operacion=await sql`SELECT ajustar_stock_otros_deposito(${movId},${pid},${cantidad},${String(body.observaciones||'Ajuste desde web')},${body.fecha||new Date().toISOString()}) AS result`;
+          const resultado=operacion.rows[0]?.result||{ok:false,error:'No se pudo ajustar el inventario'};
+          return res.status(resultado.ok?200:409).json(resultado);
+        }
+        const pid=String(body.producto_id||'');
+        if(!pid) return res.status(400).json({ok:false,error:'falta producto_id'});
+        const cantidad=Math.max(0,parseInt(body.cantidad)||0);
+        await sql`INSERT INTO stock_otros_deposito (producto_id,cantidad,actualizado_en) VALUES (${pid},${cantidad},NOW()) ON CONFLICT (producto_id) DO UPDATE SET cantidad=${cantidad},actualizado_en=NOW()`;
+        return res.status(200).json({ok:true});
+      }
+      if (table === 'stock_otros_repartidor') {
+        const rid=String(body.repartidor_id||''), pid=String(body.producto_id||'');
+        if(!rid||!pid) return res.status(400).json({ok:false,error:'faltan repartidor_id/producto_id'});
+        const cantidad=Math.max(0,parseInt(body.cantidad)||0);
+        await sql`INSERT INTO stock_otros_repartidor (id,repartidor_id,producto_id,cantidad,actualizado_en) VALUES (${body.id},${rid},${pid},${cantidad},NOW()) ON CONFLICT (repartidor_id,producto_id) DO UPDATE SET cantidad=${cantidad},actualizado_en=NOW()`;
+        return res.status(200).json({ok:true});
+      }
+      if (table === 'movimientos_stock_otros') {
+        await sql`INSERT INTO movimientos_stock_otros (id,tipo_mov,producto_id,repartidor_id,cantidad,referencia_id,observaciones,fecha) VALUES (${body.id},${body.tipo_mov||''},${String(body.producto_id||'')},${body.repartidor_id||''},${parseInt(body.cantidad)||0},${body.referencia_id||''},${body.observaciones||''},${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO NOTHING`;
+        return res.status(200).json({ok:true});
+      }
       if (table === 'stock_deposito') { await sql`INSERT INTO stock_deposito (id, producto_id, llenas, vacias, defectuosas) VALUES (${body.id}, ${String(body.producto_id||'')}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}) ON CONFLICT (id) DO UPDATE SET llenas=${parseInt(body.llenas)||0}, vacias=${parseInt(body.vacias)||0}, defectuosas=${parseInt(body.defectuosas)||0}`; return res.status(200).json({ ok: true }); }
       if (table === 'movimientos_stock') { await sql`INSERT INTO movimientos_stock (id, tipo_mov, producto_id, repartidor_id, llenas, vacias, defectuosas, observaciones, referencia_id, fecha) VALUES (${body.id}, ${body.tipo_mov||''}, ${String(body.producto_id||'')}, ${body.repartidor_id||''}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}, ${body.observaciones||''}, ${body.referencia_id||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO NOTHING`; return res.status(200).json({ ok: true }); }
       if (table === 'puntos_ruta') { await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}`; return res.status(200).json({ ok: true }); }
