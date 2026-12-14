@@ -1929,8 +1929,18 @@ async function guardarIngresoInicial(){
   const llenas=parseInt(document.getElementById('ingInicialLlenas').value)||0;
   const vacias=parseInt(document.getElementById('ingInicialVacias').value)||0;
   const para_cambio=parseInt(document.getElementById('ingInicialCambio').value)||0;
-  await fetch(API+'?table=deposito',{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({producto_id:pid, llenas, vacias, para_cambio, en_uso:pid.includes('43')?1:0, kilos_restantes:pid.includes('43')?43.5:0, accion:'balance_inicial'})});
-  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert(`✅ Balance ${pid}: ${llenas} llenas + ${vacias} vacías + ${para_cambio} p/cambio`);
+  let en_uso=0, kilos_restantes=0;
+  if(pid==='43.5'){
+    const actual=await fetch(API+'?table=deposito',{cache:'no-store'}).then(r=>r.json());
+    const existente=(actual.data||[]).find(x=>String(x.producto_id)==='43.5');
+    en_uso=existente ? (parseInt(existente.en_uso)||0) : 1;
+    kilos_restantes=existente ? Number(existente.kilos_en_uso ?? existente.kilos_restantes ?? 0) : 43.5;
+    if(en_uso>1) return alert('El balance de 43,5 kg no puede tener más de un tubo en uso.');
+    if(en_uso===1 && (!Number.isFinite(kilos_restantes)||kilos_restantes<0||kilos_restantes>43.5)) return alert('Revisá los kilos del tubo en uso.');
+  }
+  const r=await fetch(API+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({producto_id:pid,llenas,vacias,para_cambio,en_uso,kilos_en_uso:kilos_restantes,kilos_restantes,accion:'balance_inicial'})});
+  const j=await r.json(); if(!r.ok||j.ok===false) return alert(j.error||'No se pudo guardar el balance.');
+  cerrarModalIngresoInicial(); cargarStock(); cargarTuboEnUso(); alert('Balance '+pid+': '+llenas+' llenas + '+vacias+' vacías + '+para_cambio+' p/cambio'+(pid==='43.5'?' + '+en_uso+' en uso':''));
 }
 function abrirModalIngresoRemito(){
   ['ingRemitoTraeLlenas','ingRemitoNuevos','ingRemitoVaciosNuevos','ingRemitoLlevaVacias','ingRemitoLlevaCambio'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=0; });
