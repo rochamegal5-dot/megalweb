@@ -161,22 +161,18 @@ try {
           const numero=String(body.numero||'S/N');
           const obs='Proveedor: '+proveedor+'; Remito: '+numero+'; Compra completa: '+nuevosCompletos+'; Compra envase vacío: '+nuevosVacios+'; Recargas: '+(trae-nuevosCompletos)+'; Retira vacías: '+llevaVacias+'; Retira cambios: '+llevaCambio;
           const mov=await sql`
-            WITH base AS (
+            WITH actualizado AS (
               INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
-              VALUES (${pid},0,0,0,0,0,0)
-              ON CONFLICT (producto_id) DO NOTHING
-              RETURNING producto_id
-            ),
-            actualizado AS (
-              UPDATE deposito d
-              SET llenas=COALESCE(d.llenas,0)+${trae},
-                  vacias=COALESCE(d.vacias,0)-${llevaVacias}+${nuevosVacios},
-                  para_cambio=COALESCE(d.para_cambio,0)-${llevaCambio}
-              WHERE d.producto_id=${pid}
-                AND COALESCE(d.vacias,0)>=${llevaVacias}
-                AND COALESCE(d.para_cambio,0)>=${llevaCambio}
+              SELECT ${pid},${trae},${nuevosVacios-llevaVacias},0,0,0,0
+              WHERE ${llevaVacias}=0 AND ${llevaCambio}=0
+              ON CONFLICT (producto_id) DO UPDATE
+              SET llenas=COALESCE(deposito.llenas,0)+${trae},
+                  vacias=COALESCE(deposito.vacias,0)-${llevaVacias}+${nuevosVacios},
+                  para_cambio=COALESCE(deposito.para_cambio,0)-${llevaCambio}
+              WHERE COALESCE(deposito.vacias,0)>=${llevaVacias}
+                AND COALESCE(deposito.para_cambio,0)>=${llevaCambio}
                 AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
-              RETURNING d.llenas,d.vacias,d.para_cambio
+              RETURNING llenas,vacias,para_cambio
             ),
             registrado AS (
               INSERT INTO movimientos_stock
