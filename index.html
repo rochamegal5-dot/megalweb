@@ -2052,7 +2052,7 @@ window.extraerKgDeProducto = function(prodId){
   if(s.includes('13')) return 13;
   if(s.includes('45')) return 45;
   if(s.includes('43')) return 43.5;
-  return 13;
+  return 0;
 };
 window.getTipoCliente = function(){ return document.getElementById('vmTipoCliente')?.value || 'consumidor_final'; };
 window.getModoVenta = function(){ return document.getElementById('vmModo')?.value || window._modoMostrador; };
