@@ -446,10 +446,11 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
       </div>
       <div><label style="font-size:11px">Producto</label><select id="vmProducto" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></select></div>
       <div><label style="font-size:11px">Tipo Operación</label>
-        <select id="ventaTipoOperacion" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white">
-          <option value="solo_gas">Solo Gas (trae envase)</option>
-          <option value="garrafa_completa">Garrafa Completa (gas+envase)</option>
+        <select id="ventaTipoOperacion" onchange="actualizarOperacionMostrador()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white">
+          <option value="solo_gas">Solo Gas (intercambio)</option>
+          <option value="garrafa_completa">Garrafa Completa (gas + envase)</option>
           <option value="solo_envase_vacio">Solo Envase Vacío</option>
+          <option value="cambio_falla">Cambio por falla (sin costo)</option>
         </select>
       </div>
       <div><label style="font-size:11px">Cantidad</label><input type="number" id="vmCant" value="1" min="1" oninput="calcularTotalMostrador()" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white"></div>
@@ -2044,6 +2045,22 @@ window.actualizarReglaFlete = function(){
     fleteInput.disabled=false; fleteInput.style.background='#0f172a';
     if(parseInt(fleteInput.value)===0) fleteInput.value=150;
     if(info) info.textContent='Domicilio = $150 (editable)';
+  }
+  calcularTotalMostrador();
+};
+window.actualizarOperacionMostrador = function(){
+  const tipo=document.getElementById('ventaTipoOperacion')?.value||'solo_gas';
+  const precio=document.getElementById('vmPrecio');
+  const flete=document.getElementById('vmFlete');
+  if(tipo==='cambio_falla'){
+    if(precio){ precio.value=0; precio.disabled=true; }
+    if(flete){ flete.value=0; flete.disabled=true; }
+    const info=document.getElementById('vmFleteInfo'); if(info) info.textContent='Cambio por falla: $0, sin flete.';
+  }else{
+    const sel=document.getElementById('vmProducto');
+    const opt=sel?.selectedOptions?.[0];
+    if(precio){ precio.disabled=false; precio.value=opt?.dataset?.precio||0; }
+    actualizarReglaFlete();
   }
   calcularTotalMostrador();
 };
