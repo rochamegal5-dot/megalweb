@@ -933,7 +933,14 @@ function hoyUY(){ return new Date().toLocaleDateString('en-CA',{timeZone:'Americ
 function gpsLat(p){ return parseFloat(p.lat ?? p.latitude ?? 0) || 0; }
 function gpsLng(p){ return parseFloat(p.lng ?? p.longitude ?? 0) || 0; }
 function gpsVel(p){ return parseFloat(p.velocidad ?? p.speed ?? 0) || 0; }
-function gpsFecha(p){ return new Date(p.created_at || p.fecha_hora || p.timestamp || Date.now()); }
+function gpsFecha(p){ return new Date(p.created_at || p.fecha_hora || p.timestamp || NaN); }
+function gpsFechaLocal(p){
+  const directa = p.fecha_local || p.hoy;
+  if(directa) return String(directa).slice(0,10);
+  const d = gpsFecha(p);
+  if(Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Montevideo',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+}
 function asegurarLeaflet(cb){
   if(window.L){ cb(); return; }
   const l=document.createElement('link'); l.rel='stylesheet'; l.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(l);
@@ -1070,9 +1077,10 @@ async function cargarPuntosRefGps(){
  
     function pintarPuntosEnMapa(mapa, pts){
   if(!mapa || !pts) return;
-  if(!window.gpsPuntosMarkers) window.gpsPuntosMarkers = [];
-  window.gpsPuntosMarkers.forEach(m=>{ try{ mapa.removeLayer(m); }catch(e){} });
-  window.gpsPuntosMarkers = [];
+  // Cada mapa conserva sus propios marcadores: el vivo y el histórico no se pisan.
+  if(!mapa._gpsPuntosMarkers) mapa._gpsPuntosMarkers = [];
+  mapa._gpsPuntosMarkers.forEach(m=>{ try{ mapa.removeLayer(m); }catch(e){} });
+  mapa._gpsPuntosMarkers = [];
 
   pts.forEach(p=>{
     const lat = parseFloat(p.lat ?? p.latitud);
@@ -1105,7 +1113,7 @@ async function cargarPuntosRefGps(){
       .addTo(mapa)
       .bindPopup(`<b>${p._origen==='puntos_ruta'?'🟣 Encontrado:':'📍'} ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
-    window.gpsPuntosMarkers.push(m);
+    mapa._gpsPuntosMarkers.push(m);
   });
 }
 
@@ -1219,9 +1227,11 @@ async function cargarGpsHistorico(){
   const rep=document.getElementById('gpsRepartidor')?.value||'todos'; const fecha=document.getElementById('gpsHistFecha')?.value||hoyUY();
   try{
     const r=await fetch('/api/postgres?table=gps_locations'); const j=await r.json(); const todos=(j.data||[]).filter(p=>{
-      const f=(p.fecha_local||p.hoy||(p.created_at||'').slice(0,10)||''); if(f!==fecha) return false; if(rep!=='todos' && String(p.repartidor_id ?? p.device_id ?? p.repartidor ?? '')!==String(rep)) return false; return true;
+      const f=gpsFechaLocal(p); if(f!==fecha) return false; if(rep!=='todos' && String(p.repartidor_id ?? p.device_id ?? p.repartidor ?? '')!==String(rep)) return false; return true;
     }).sort((a,b)=>gpsFecha(a)-gpsFecha(b));
     gpsHistPuntos=todos;
+    // Recuperar referencias guardadas también en el mapa histórico, sin tocar sus registros.
+    const puntosHistoricos = await cargarPuntosRefGps();
 
 // 👇 OBSERVACIONES - acá sí existe todos
 const obsHist = generarObservacionesGps(todos);
@@ -1240,8 +1250,9 @@ if(divHist){
   
     asegurarLeaflet(()=>{
       if(!gpsMapaHist) gpsMapaHist=crearMapa('gpsMapHist', -34.4833, -54.3333);
-      if(gpsRecorridoLine){ try{gpsMapaHist.removeLayer(gpsRecorridoLine)}catch(e){} }
-      if(!todos.length){ document.getElementById('gpsHistResumen').innerHTML='Sin registros ese día para ese repartidor.'; return; }
+      pintarPuntosEnMapa(gpsMapaHist, puntosHistoricos);
+      if(gpsRecorridoLine){ try{gpsMapaHist.removeLayer(gpsRecorridoLine)}catch(e){} gpsRecorridoLine=null; }
+      if(!todos.length){ document.getElementById('gpsHistResumen').innerHTML='Sin registros GPS para esa fecha y repartidor. Los puntos de referencia guardados siguen visibles en el mapa.'; setTimeout(()=>gpsMapaHist.invalidateSize(),100); return; }
       const coords=todos.map(p=>[gpsLat(p), gpsLng(p)]).filter(c=>c[0]&&c[1]);
       gpsRecorridoLine=L.polyline(coords,{color:'#0ea5e9',weight:4}).addTo(gpsMapaHist);
       gpsMapaHist.fitBounds(gpsRecorridoLine.getBounds());
