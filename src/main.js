@@ -18,10 +18,8 @@ import './modules/finanzas.js'
 import './modules/marketing.js'
 
 import { initStock } from './modules/stock.js'
-import { actualizarUbicacion } from './modules/repartidores.js'
 import { initMap, cargarYMostrarRepartidores, centrarEnRepartidor } from './modules/gps.js'
 
-window.actualizarUbicacion = actualizarUbicacion
 window.initMap = initMap
 window.cargarYMostrarRepartidores = cargarYMostrarRepartidores
 window.centrarEnRepartidor = centrarEnRepartidor
