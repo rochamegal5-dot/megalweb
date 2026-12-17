@@ -63,7 +63,7 @@ export function requireAuth(req, res) {
 
 export function verifyAdminPassword(password) {
   const expected = process.env.ADMIN_PASSWORD;
-  if (!expected) throw new Error("ADMIN_PASSWORD no está configurada");
+  if (!expected || expected.length < 12) throw new Error("ADMIN_PASSWORD debe tener al menos 12 caracteres y estar configurada");
   const supplied = Buffer.from(String(password ?? ""));
   const stored = Buffer.from(expected);
   return supplied.length === stored.length && timingSafeEqual(supplied, stored);
