@@ -1,3 +1,4 @@
+import { requireAuth } from "./lib/auth.js";
 // api/locations.js - lectura GPS del mapa mediante Megal Bridge
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -5,6 +6,7 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method === "GET" && !requireAuth(req, res)) return;
 
   let sql;
   try {
