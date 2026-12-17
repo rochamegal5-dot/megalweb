@@ -46,7 +46,8 @@ export async function initStock(){
           `).join('')}
         </div>
 
-        <div style="margin-top:12px;padding:10px;background:#78350f;color:#fde68a;border-radius:8px;font-size:13px">Consulta de solo lectura. Las cargas y ventas de stock están pausadas mientras se adapta el registro de movimientos a la estructura real de PostgreSQL.</div>\n        <div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="margin-top:12px;padding:10px;background:#78350f;color:#fde68a;border-radius:8px;font-size:13px">Consulta de solo lectura. Las cargas y ventas de stock están pausadas mientras se adapta el registro de movimientos a la estructura real de PostgreSQL.</div>
+        <div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div style="background:#1e293b;padding:12px;border-radius:10px">
             <h4 style="font-weight:bold">🚚 Cargar Camioneta (con hora)</h4>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
