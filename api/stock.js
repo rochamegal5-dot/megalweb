@@ -1,3 +1,4 @@
+import { requireAuth } from "./lib/auth.js";
 // api/stock.js - Lectura de stock desde PostgreSQL local mediante Megal Bridge
 // Las operaciones de escritura quedan deshabilitadas hasta migrar el flujo de stock
 // a las tablas reales y validar sus movimientos sin afectar datos existentes.
@@ -8,6 +9,7 @@ export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
 
   if (req.method === "OPTIONS") return res.status(200).end();
+  if (req.method === "GET" && !requireAuth(req, res)) return;
   if (req.method !== "GET") {
     return res.status(405).json({
       ok: false,
