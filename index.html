@@ -3000,6 +3000,55 @@ window.cargarHistorialConciliacion = window.cargarHistorialConciliacionStock;
 window.actualizarResumenConciliacion = window.actualizarResumenConciliacionStock;
 window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
 
+
+/* Acceso Megal: esta rutina debe ejecutarse en la página principal. */
+(function(){
+  const overlay=document.getElementById('megalLoginOverlay');
+  const form=document.getElementById('megalLoginCard');
+  const error=document.getElementById('megalLoginError');
+  if(!overlay||!form||!error) return;
+  async function checkSession(){
+    try{
+      const r=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+      if(!r.ok) return;
+      document.body.classList.add('authenticated');
+      overlay.style.display='none';
+      const sidebar=document.querySelector('.erp-sidebar');
+      if(sidebar&&!document.getElementById('megalLogout')){
+        const button=document.createElement('button');
+        button.id='megalLogout';button.type='button';button.textContent='Cerrar sesión';
+        button.addEventListener('click',async()=>{
+          await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});
+          window.location.reload();
+        });
+        sidebar.appendChild(button);
+      }
+    }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; }
+  }
+  form.addEventListener('submit',async function(event){
+    event.preventDefault();
+    error.textContent='';
+    const button=document.getElementById('megalLoginButton');
+    button.disabled=true;button.textContent='Ingresando...';
+    try{
+      const response=await fetch('/api/auth/login',{
+        method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          username:document.getElementById('megalUsername').value,
+          password:document.getElementById('megalPassword').value
+        })
+      });
+      const result=await response.json();
+      if(!response.ok||!result.ok) throw new Error(result.error||'No se pudo iniciar sesión');
+      await checkSession();
+      if(!document.body.classList.contains('authenticated')) throw new Error('El servidor no confirmó la sesión. Revisá las variables de Preview.');
+    }catch(e){ error.textContent=e.message; }
+    finally{ button.disabled=false;button.textContent='Ingresar'; }
+  });
+  checkSession();
+})();
+
 </script>
 </body>
 </html>
