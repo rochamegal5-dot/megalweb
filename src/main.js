@@ -13,16 +13,11 @@ import './modules/clientes.js'
 import './modules/proveedores.js'
 import './modules/ventas.js'
 import './modules/repartidores.js'
-import './modules/gps.js'
 import './modules/finanzas.js'
 import './modules/marketing.js'
 
 import { initStock } from './modules/stock.js'
-import { initMap, cargarYMostrarRepartidores, centrarEnRepartidor } from './modules/gps.js'
 
-window.initMap = initMap
-window.cargarYMostrarRepartidores = cargarYMostrarRepartidores
-window.centrarEnRepartidor = centrarEnRepartidor
 window.initStock = initStock
 
 console.log('✅ MegalWeb PostgreSQL - initStock listo')
