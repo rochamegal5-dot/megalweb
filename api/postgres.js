@@ -7,13 +7,13 @@ export default async function handler(req, res) {
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
   let sql;
-    try {
-    process.env.POSTGRES_URL = process.env.NEON2_POSTGRES_URL || process.env.NEON2_DATABASE_URL || process.env.POSTGRES_URL || process.env.DATABASE_URL;
-    process.env.DATABASE_URL = process.env.POSTGRES_URL;
-    const m = await import('@vercel/postgres');
+  try {
+    const m = await import('./lib/bridge-sql.js');
     sql = m.sql;
   }
-  catch (e) { return res.status(200).json({ data: [], ok: false, error: e.message }); } 
+  catch (e) {
+    return res.status(200).json({ data: [], ok: false, error: e.message });
+  }
   
   
 
