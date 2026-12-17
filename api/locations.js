@@ -1,4 +1,4 @@
-// api/locations.js - GPS Locations 100% POSTGRES - sin Turso
+// api/locations.js - lectura GPS del mapa mediante Megal Bridge
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
@@ -8,41 +8,70 @@ export default async function handler(req, res) {
 
   let sql;
   try {
-    const mod = await import('@vercel/postgres');
+    const mod = await import("./lib/bridge-sql.js");
     sql = mod.sql;
-  } catch (e) {
-    return res.status(200).json([]);
+  } catch (error) {
+    console.error("LOCATIONS BRIDGE ERROR:", error.message);
+    return res.status(503).json({ error: "Conexión con Megal Bridge no disponible" });
   }
 
   try {
-    await sql`CREATE TABLE IF NOT EXISTS gps_locations (id SERIAL PRIMARY KEY, device_id TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, speed DOUBLE PRECISION DEFAULT 0, created_at TIMESTAMP DEFAULT NOW(), latitud DOUBLE PRECISION, longitud DOUBLE PRECISION, velocidad DOUBLE PRECISION, recorded_at TIMESTAMP DEFAULT NOW())`;
+    // Retención GPS: eliminar únicamente registros con más de 48 horas.
+    // Los registros sin created_at se conservan porque no se puede determinar su antigüedad.
+    await sql`DELETE FROM gps_locations
+      WHERE created_at IS NOT NULL
+        AND created_at < NOW() - INTERVAL '48 hours'`;
 
     if (req.method === "POST") {
-      const b = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-      const device_id = String(b.device_id || 7);
-      const lat = Number(b.lat || b.latitud);
-      const lng = Number(b.lng || b.longitud);
-      const speed = Number(b.speed || b.velocidad || 0);
-      if (isNaN(lat) || isNaN(lng)) return res.status(400).json({ error: "lat/lng invalidos" });
+      const body = typeof req.body === "string" ? JSON.parse(req.body) : (req.body || {});
+      const deviceId = String(body.device_id || body.repartidor_id || 7);
+      const lat = Number(body.lat ?? body.latitude ?? body.latitud);
+      const lng = Number(body.lng ?? body.longitude ?? body.longitud);
+      const speed = Number(body.speed ?? body.velocidad ?? 0);
 
-      // Antes insertaba en 2 tablas, ahora una sola en Postgres
-      await sql`INSERT INTO gps_locations (device_id, lat, lng, speed, latitud, longitud, velocidad, recorded_at) VALUES (${device_id}, ${lat}, ${lng}, ${speed}, ${lat}, ${lng}, ${speed}, NOW())`;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) ||
+          lat < -90 || lat > 90 || lng < -180 || lng > 180 ||
+          !Number.isFinite(speed)) {
+        return res.status(400).json({ ok: false, error: "Coordenadas GPS inválidas" });
+      }
+
+      const fechaLocal = body.fecha_local || body.hoy ||
+        new Date().toLocaleDateString("en-CA", { timeZone: "America/Montevideo" });
+
+      await sql`INSERT INTO gps_locations
+        (repartidor_id, device_id, lat, lng, latitude, longitude,
+         velocidad, speed, fecha_local, hoy)
+        VALUES (${deviceId}, ${deviceId}, ${lat}, ${lng}, ${lat}, ${lng},
+                ${speed}, ${speed}, ${fechaLocal}, ${fechaLocal})`;
+
       return res.status(200).json({ ok: true });
     }
 
-    // GET
-    const device_id = req.query.device_id;
-    let rows = [];
-    if (device_id && device_id !== "Todos") {
-      rows = (await sql`SELECT device_id, lat, lng, speed, created_at as timestamp FROM gps_locations WHERE device_id=${String(device_id)} ORDER BY created_at DESC LIMIT 100`).rows;
-    } else {
-      // Últimas 6 horas - en Postgres es NOW() - INTERVAL
-      rows = (await sql`SELECT device_id, lat, lng, speed, created_at as timestamp FROM gps_locations WHERE created_at > NOW() - INTERVAL '6 hours' ORDER BY created_at DESC LIMIT 200`).rows;
+    if (req.method !== "GET") {
+      return res.status(405).json({ error: "Método no permitido" });
     }
-    return res.status(200).json(rows);
 
-  } catch (e) {
-    console.error('LOCATIONS ERROR', e);
-    return res.status(200).json([]);
+    const deviceId = req.query.device_id;
+    let rows;
+
+    if (deviceId && deviceId !== "Todos") {
+      rows = (await sql`SELECT device_id, lat, lng, speed, created_at AS timestamp
+        FROM gps_locations
+        WHERE device_id = ${String(deviceId)}
+          AND created_at >= NOW() - INTERVAL '48 hours'
+        ORDER BY created_at DESC
+        LIMIT 100`).rows;
+    } else {
+      rows = (await sql`SELECT device_id, lat, lng, speed, created_at AS timestamp
+        FROM gps_locations
+        WHERE created_at >= NOW() - INTERVAL '48 hours'
+        ORDER BY created_at DESC
+        LIMIT 200`).rows;
+    }
+
+    return res.status(200).json(rows);
+  } catch (error) {
+    console.error("LOCATIONS ERROR:", error.message);
+    return res.status(500).json({ error: "No se pudieron consultar las ubicaciones GPS" });
   }
 }
