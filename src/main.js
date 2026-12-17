@@ -25,7 +25,7 @@ window.cargarYMostrarRepartidores = cargarYMostrarRepartidores
 window.centrarEnRepartidor = centrarEnRepartidor
 window.initStock = initStock
 
-console.log('✅ MegalWeb TURSO PURO - initStock listo')
+console.log('✅ MegalWeb PostgreSQL - initStock listo')
 
 // Router simple para view-stock
 document.addEventListener('DOMContentLoaded', () => {
@@ -44,9 +44,11 @@ document.addEventListener('DOMContentLoaded', () => {
 window.testConexion = async () => {
   const el = document.getElementById('testResult')
   try {
-    const r = await fetch('/api/check-turso');
+    const r = await fetch('/api/postgres?table=productos');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    if (el) el.innerHTML = `<span class="text-green-600 font-bold">✅ TURSO OK - ${data.productos?.length} prods</span>`
+    if (data?.ok === false) throw new Error(data.error || 'Error de conexión');
+    if (el) el.innerHTML = `<span class="text-green-600 font-bold">✅ PostgreSQL OK - ${(data.data || []).length} productos</span>`
     return data
   } catch(e) {
     if (el) el.innerHTML = `<span class="text-red-600">❌ ${e.message}</span>`
@@ -54,10 +56,4 @@ window.testConexion = async () => {
   }
 }
 
-fetch('/api/repartidores').then(r=>r.json()).then(data=>{
-  document.querySelectorAll('select').forEach(s=>{
-    if(s.innerHTML.includes('Todos')){
-      s.innerHTML = '<option value="Todos">-- Todos --</option>' + data.map(r=>`<option value="${r.device_id}">${r.device_id} - ${r.nombre}</option>`).join('');
-    }
-  });
-}).catch(()=>{});
+// Los selectores de repartidores se cargan desde src/modules/repartidores.js.
