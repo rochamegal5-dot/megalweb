@@ -1,3 +1,4 @@
+import { requireAuth } from './lib/auth.js';
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -6,6 +7,8 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
+  // Android conserva el envío GPS; todas las consultas y operaciones del ERP requieren sesión.
+  if (!(table === 'gps_locations' && req.method === 'POST') && !requireAuth(req, res)) return;
   let sql;
   try {
     const m = await import('./lib/bridge-sql.js');
