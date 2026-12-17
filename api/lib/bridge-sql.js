@@ -20,7 +20,7 @@ async function execute(strings, ...values) {
   }
 
   const { text, values: parameters } = buildQuery(strings, values);
-  const endpoint = `${bridgeUrl.replace(/\\/$/, "")}/query`;
+  const endpoint = `${bridgeUrl.replace(/\/$/, "")}/query`;
 
   let response;
   try {
