@@ -1,6 +1,6 @@
-// src/modules/stock.js - MEGAL STOCK v3 - TURSO - view-stock
+// src/modules/stock.js - MEGAL STOCK - PostgreSQL local - consulta de solo lectura
 export async function initStock(){
-  console.log('📦 initStock TURSO iniciado');
+  console.log('📦 Consulta de stock PostgreSQL iniciada (solo lectura)');
   
   // 1. Mostrar la vista stock y ocultar las otras
   document.querySelectorAll('.view-section').forEach(v => v.classList.add('hidden'));
@@ -17,7 +17,7 @@ export async function initStock(){
   try {
     const r = await fetch('/api/stock');
     const data = await r.json();
-    console.log('Data stock TURSO:', data);
+    console.log('Datos de stock PostgreSQL:', data);
     if(!data.ok) throw new Error(data.error);
     
     const dep = data.deposito || [];
@@ -26,7 +26,7 @@ export async function initStock(){
 
     target.innerHTML = `
       <div class="card" style="background:#0f172a;color:#e2e8f0;padding:16px;border-radius:12px">
-        <h3 style="font-size:20px;font-weight:bold;margin-bottom:12px">📦 Stock MEGAL - TURSO REAL</h3>
+        <h3 style="font-size:20px;font-weight:bold;margin-bottom:12px">📦 Stock MEGAL - PostgreSQL</h3>
         
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
           ${dep.map(d=>`
@@ -46,7 +46,7 @@ export async function initStock(){
           `).join('')}
         </div>
 
-        <div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <div style="margin-top:12px;padding:10px;background:#78350f;color:#fde68a;border-radius:8px;font-size:13px">Consulta de solo lectura. Las cargas y ventas de stock están pausadas mientras se adapta el registro de movimientos a la estructura real de PostgreSQL.</div>\n        <div style="margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
           <div style="background:#1e293b;padding:12px;border-radius:10px">
             <h4 style="font-weight:bold">🚚 Cargar Camioneta (con hora)</h4>
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
@@ -54,7 +54,7 @@ export async function initStock(){
               <select id="prodStock" style="flex:1;min-width:70px;padding:8px;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:6px"><option value="11">11kg</option><option value="13">13kg</option><option value="43.5">43.5kg</option><option value="45">45kg</option></select>
               <input id="cantStock" type="number" value="1" min="1" style="width:70px;padding:8px;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:6px">
             </div>
-            <button id="btnCargarStock" style="width:100%;margin-top:8px;padding:10px;background:#22c55e;color:#000;font-weight:bold;border:none;border-radius:8px;cursor:pointer">CARGAR</button>
+            <button id="btnCargarStock" disabled style="width:100%;margin-top:8px;padding:10px;background:#64748b;color:#fff;font-weight:bold;border:none;border-radius:8px;cursor:not-allowed">PAUSADO</button>
           </div>
 
           <div style="background:#1e293b;padding:12px;border-radius:10px">
@@ -63,7 +63,7 @@ export async function initStock(){
               <input id="kilosStock" type="number" min="0.5" max="3" step="0.5" value="2" style="flex:1;min-width:60px;padding:8px;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:6px" placeholder="kg">
               <input id="clienteStock" type="text" style="flex:1;min-width:90px;padding:8px;background:#0f172a;color:#fff;border:1px solid #334155;border-radius:6px" placeholder="Cliente">
             </div>
-            <button id="btnFraccStock" style="width:100%;margin-top:8px;padding:10px;background:#38bdf8;color:#000;font-weight:bold;border:none;border-radius:8px;cursor:pointer">VENDER kg</button>
+            <button id="btnFraccStock" disabled style="width:100%;margin-top:8px;padding:10px;background:#64748b;color:#fff;font-weight:bold;border:none;border-radius:8px;cursor:not-allowed">PAUSADO</button>
           </div>
         </div>
 
@@ -82,25 +82,7 @@ export async function initStock(){
       </div>
     `;
 
-    document.getElementById('btnCargarStock')?.addEventListener('click', async ()=>{
-      const rep = document.getElementById('repStock').value;
-      const prod = document.getElementById('prodStock').value;
-      const cant = document.getElementById('cantStock').value;
-      const resp = await fetch('/api/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'carga_camioneta',repartidor_id:rep,producto_id:prod,cantidad:parseInt(cant)})});
-      const j = await resp.json();
-      alert(j.ok?`✅ Cargado ${cant}x ${prod} a ${rep}`:j.error);
-      initStock();
-    });
-
-    document.getElementById('btnFraccStock')?.addEventListener('click', async ()=>{
-      const kilos = parseFloat(document.getElementById('kilosStock').value);
-      const cliente = document.getElementById('clienteStock').value || 'Cliente';
-      if(kilos<0.5 || kilos>3){ alert('Solo 1 a 3kg'); return; }
-      const resp = await fetch('/api/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'venta_fraccionada',kilos,cliente_nombre:cliente,precio_kilo:0})});
-      const j = await resp.json();
-      alert(j.ok?`✅ Vendido ${kilos}kg - Restante ${j.restante?.toFixed(1)}kg`:j.error);
-      initStock();
-    });
+    // Acciones de escritura pausadas: el endpoint /api/stock es de solo lectura.
 
   } catch(e){
     console.error(e);
