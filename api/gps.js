@@ -1,3 +1,4 @@
+import { requireAuth } from "./lib/auth.js";
 // api/gps.js - Compatibilidad GPS mediante Megal Bridge / PostgreSQL local
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -5,6 +6,8 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.status(200).end();
+
+  if (req.method === "GET" && !requireAuth(req, res)) return;
 
   if (req.method !== "GET" && req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Método no permitido" });
