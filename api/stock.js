@@ -22,11 +22,7 @@ export default async function handler(req, res) {
     await sql`CREATE TABLE IF NOT EXISTS movimientos_stock (id TEXT PRIMARY KEY, tipo TEXT, detalle TEXT, fecha_hora TIMESTAMP DEFAULT NOW(), producto_id TEXT, cantidad INTEGER DEFAULT 0, repartidor_id TEXT)`;
     await sql`CREATE TABLE IF NOT EXISTS ventas_fraccionadas (id TEXT PRIMARY KEY, kilos DOUBLE PRECISION, cliente_nombre TEXT, fecha_hora TIMESTAMP DEFAULT NOW())`;
 
-    const c = await sql`SELECT COUNT(*) as c FROM deposito`;
-    if (parseInt(c.rows[0].c) === 0) {
-      await sql`INSERT INTO deposito (producto_id, llenas, vacias, kilos_en_uso, kilos_restantes) VALUES ('11',5,3,0,0),('13',8,5,0,0),('45',2,1,0,0),('43.5',0,0,43.5,43.5) ON CONFLICT (producto_id) DO NOTHING`;
-    }
-
+    // No sembrar inventario ficticio: el saldo inicial debe cargarse explícitamente.
     if (req.method === 'GET') {
       let productos = [], deposito = [], camionetas = [], movimientos = [], fracc = [];
       try { productos = (await sql`SELECT * FROM productos`).rows; } catch (e) {}
