@@ -1,6 +1,8 @@
+import { requireAuth } from './lib/auth.js';
 // /api/stock.js - STOCK 100% POSTGRES - sin @libsql/client - Reemplaza al viejo Turso
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   let sql;
   try {
