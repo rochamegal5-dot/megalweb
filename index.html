@@ -2958,12 +2958,12 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
   async function checkSession(){
     try{
       const r=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
-      if(!r.ok) return;
+      if(!r.ok) return false;
       // Reintentar la carga inicial del ERP después de que el navegador reciba la cookie.
       if(sessionStorage.getItem('megalAuthReady')!=='1'){
         sessionStorage.setItem('megalAuthReady','1');
         window.location.reload();
-        return;
+        return true;
       }
       document.body.classList.add('authenticated');
       overlay.style.display='none';
@@ -2978,7 +2978,8 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
         });
         sidebar.appendChild(button);
       }
-    }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; }
+      return true;
+    }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; return false; }
   }
   form.addEventListener('submit',async function(event){
     event.preventDefault();
@@ -2996,8 +2997,8 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
       });
       const result=await response.json();
       if(!response.ok||!result.ok) throw new Error(result.error||'No se pudo iniciar sesión');
-      await checkSession();
-      if(!document.body.classList.contains('authenticated')) throw new Error('El servidor no confirmó la sesión. Revisá las variables de Preview.');
+      const authenticated=await checkSession();
+      if(!authenticated) throw new Error('El servidor no confirmó la sesión. Revisá las variables del servidor.');
     }catch(e){ error.textContent=e.message; }
     finally{ button.disabled=false;button.textContent='Ingresar'; }
   });
