@@ -1,19 +1,19 @@
+import { requireAuth } from './lib/auth.js';
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  // El emisor Android conserva POST GPS; todo el ERP requiere sesión.
+  if (!(String(req.query.table || '').toLowerCase() === 'gps_locations' && req.method === 'POST') && !requireAuth(req, res)) return;
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
   let sql;
-    try {
-    process.env.POSTGRES_URL = process.env.NEON2_POSTGRES_URL || process.env.NEON2_DATABASE_URL || process.env.POSTGRES_URL || process.env.DATABASE_URL;
-    process.env.DATABASE_URL = process.env.POSTGRES_URL;
-    const m = await import('@vercel/postgres');
-    sql = m.sql;
-  }
-  catch (e) { return res.status(200).json({ data: [], ok: false, error: e.message }); } 
+  try {
+    const { getSql } = await import("./lib/db.js");
+    sql = await getSql();
+  } catch (e) {
+    console.error("MEGAL BRIDGE:", e.message);
+    return res.status(503).json({ data: [], ok: false, error: "Base de datos no disponible" });
+  } 
   
   
 
@@ -50,6 +50,8 @@ try {
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS canal TEXT DEFAULT 'mostrador'`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT 'solo_gas'`;
     await sql`CREATE TABLE IF NOT EXISTS gps_locations (id SERIAL PRIMARY KEY, repartidor_id TEXT, device_id TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, velocidad DOUBLE PRECISION, speed DOUBLE PRECISION, bateria DOUBLE PRECISION, battery DOUBLE PRECISION, fecha_local TEXT, hoy TEXT, created_at TIMESTAMPTZ DEFAULT NOW())`;
+    await sql`ALTER TABLE gps_locations ADD COLUMN IF NOT EXISTS event_id TEXT`;
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS gps_locations_event_id_uidx ON gps_locations (event_id) WHERE event_id IS NOT NULL`;
     await sql`CREATE TABLE IF NOT EXISTS puntos_ref (id TEXT PRIMARY KEY, nombre TEXT, direccion TEXT, lat DOUBLE PRECISION, lng DOUBLE PRECISION, latitud DOUBLE PRECISION, longitud DOUBLE PRECISION)`;
     await sql`CREATE TABLE IF NOT EXISTS cierres (id TEXT PRIMARY KEY, repartidor_id TEXT DEFAULT '', tipo TEXT DEFAULT 'parcial', monto DOUBLE PRECISION DEFAULT 0, detalle TEXT DEFAULT '', total_vendido DOUBLE PRECISION DEFAULT 0, fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS jornadas (id TEXT PRIMARY KEY, repartidor_id TEXT DEFAULT '', fecha TEXT DEFAULT '', hora_salida TEXT DEFAULT '', hora_cierre TEXT DEFAULT '', km_inicio INTEGER DEFAULT 0, stock_11_inicial INTEGER DEFAULT 0, stock_13_inicial INTEGER DEFAULT 0, stock_45_inicial INTEGER DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, estado TEXT DEFAULT 'abierta')`;
@@ -689,9 +691,16 @@ try {
         const vel = parseFloat(body.velocidad ?? body.speed ?? 0) || 0;
         const bat = parseFloat(body.bateria ?? body.battery ?? 0) || 0;
         const repId = String(body.repartidor_id || body.device_id || body.repartidor || '');
-        const fechaLocal = body.fecha_local || body.hoy || new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
-        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal})`;
-        return res.status(200).json({ ok: true });
+        const eventId = typeof body.event_id === 'string' && body.event_id.length <= 80 ? body.event_id : null;
+        let capturedAt = body.timestamp ? new Date(body.timestamp) : new Date();
+        if (Number.isNaN(capturedAt.getTime()) || capturedAt.getTime() > Date.now() + 5 * 60 * 1000) capturedAt = new Date();
+        // No conservar puntos cuya captura ya superó la ventana operativa de 48 horas.
+        if (capturedAt.getTime() < Date.now() - 48 * 60 * 60 * 1000) {
+          return res.status(200).json({ ok: true, event_id: eventId, expired: true });
+        }
+        const fechaLocal = body.fecha_local || body.hoy || capturedAt.toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' });
+        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy, event_id, created_at) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${eventId}, ${capturedAt.toISOString()}) ON CONFLICT DO NOTHING`;
+        return res.status(200).json({ ok: true, event_id: eventId });
       }
 
       if (table === 'puntos_ref') { await sql`INSERT INTO puntos_ref (id, nombre, direccion, lat, lng, latitud, longitud) VALUES (${body.id}, ${body.nombre}, ${body.direccion||''}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}, direccion=${body.direccion||''}`; return res.status(200).json({ ok: true }); }
