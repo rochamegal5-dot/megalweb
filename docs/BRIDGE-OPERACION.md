@@ -9,6 +9,8 @@ El secreto `BRIDGE_SECRET` se lee exclusivamente en el servidor Vercel y se env�
 Configurar en el proyecto MegalWeb (Preview para probar primero):
 - `BRIDGE_URL=https://desktop-n26pq3a.tailcb7b7d.ts.net`
 - `BRIDGE_SECRET`: mismo secreto fuerte que usa el Bridge en el PC.
+- `ADMIN_PASSWORD`: contraseña administrativa de al menos 12 caracteres.
+- `SESSION_SECRET`: secreto aleatorio de al menos 32 caracteres para firmar sesiones.
 
 No guardar estos valores en Git. Tras cambiar variables, Vercel requiere un nuevo deployment.
 
@@ -45,5 +47,6 @@ Para una copia fuera de la PC, configurar la variable de usuario `MEGAL_BACKUP_E
 - El esquema local fue creado previamente; las sentencias DDL heredadas del ERP deben revisarse contra el esquema real antes de habilitar operaciones de escritura.
 - El GPS es el único módulo con datos operativos reales. Ventas, stock, remitos, clientes y recargas siguen siendo datos de prueba: no cargar saldos ficticios ni confundirlos con operaciones reales.
 - El GPS necesita cola offline durable en Android e identificador idempotente por evento para no perder puntos cuando la PC/Bridge no esté disponible. Esta rama web no reemplaza esa mejora Android.
-- La retención de GPS de 48 horas se mantiene en el handler principal. Debe verificarse que `created_at` se actualice en todas las inserciones.
-- La autenticación de usuarios del ERP debe verificarse antes de abrir acceso general. El secreto Bridge no sustituye el login de cada usuario.
+- La retención de GPS de 48 horas se mantiene en el handler principal. Los nuevos eventos conservan su timestamp de captura en `created_at`; los eventos vencidos que llegan desde la cola se confirman como expirados para que Android los retire.
+- Cada punto Android lleva `event_id`; el backend crea una columna e índice único parcial para impedir duplicados cuando hay reintentos.
+- El login de administrador ya está integrado en esta rama. Verificar en Preview que `ADMIN_PASSWORD` y `SESSION_SECRET` estén configuradas y probar inicio/cierre de sesión. El POST GPS queda abierto por compatibilidad del APK actual; debe añadirse autenticación específica del dispositivo antes de tratarlo como una API pública resistente a suplantación.
