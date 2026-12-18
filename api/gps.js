@@ -3,7 +3,7 @@ import { requireAuth } from './lib/auth.js';
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.status(200).end();
-  if (req.method !== "POST" && !requireAuth(req, res)) return;
+  if (!requireAuth(req, res)) return;
 
   let sql;
   try {
