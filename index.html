@@ -53,12 +53,33 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   color:#1f2937 !important;
 }
 #finUltimos b, #resUltimasVentas b{ color:#1f2937 !important; }
+/* Acceso Megal: la interfaz ERP permanece oculta hasta validar sesión */
+body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:none !important; }
+#megalLoginOverlay{position:fixed;inset:0;z-index:999999;background:#f1f5f9;display:flex;align-items:center;justify-content:center;padding:20px}
+#megalLoginCard{width:100%;max-width:390px;background:#fff;border:1px solid #d1d5db;border-radius:16px;padding:28px;box-shadow:0 18px 50px rgba(15,23,42,.18);color:#1f2937}
+#megalLoginCard input{width:100%;margin:8px 0 14px;padding:12px;border:1px solid #9ca3af;border-radius:8px}
+#megalLoginCard button{width:100%;padding:12px;background:#166534;color:#fff;border:0;border-radius:8px;font-weight:800;cursor:pointer}
+#megalLoginError{min-height:20px;color:#b91c1c;font-size:13px;margin-top:10px}
+#megalLogout{margin-top:10px;padding:9px;background:#7f1d1d;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer}
 </style>
 
 
 
 </head>
 <body>
+<div id="megalLoginOverlay">
+  <form id="megalLoginCard">
+    <h2 style="font-size:25px;font-weight:900;color:#14532d;margin-bottom:6px">🔥 Megal ERP</h2>
+    <p style="font-size:13px;color:#64748b;margin-bottom:20px">Ingresá con tu usuario para continuar.</p>
+    <label for="megalUsername" style="font-size:13px;font-weight:700">Usuario</label>
+    <input id="megalUsername" name="username" autocomplete="username" value="admin" required>
+    <label for="megalPassword" style="font-size:13px;font-weight:700">Contraseña</label>
+    <input id="megalPassword" name="password" type="password" autocomplete="current-password" required>
+    <button id="megalLoginButton" type="submit">Ingresar</button>
+    <div id="megalLoginError" role="alert"></div>
+  </form>
+</div>
+
 <div class="erp-sidebar">
 <h1 style="color:#38bdf8;margin-bottom:12px">🔥 Megal ERP</h1>
 <button class="tab active" onclick="mostrarSeccion('resumen',this)">📊 Resumen</button>
@@ -2928,6 +2949,53 @@ window.cargarHistorialConciliacion = window.cargarHistorialConciliacionStock;
 window.actualizarResumenConciliacion = window.actualizarResumenConciliacionStock;
 window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
 
+/* Acceso Megal: esta rutina debe ejecutarse en la página principal. */
+(function(){
+  const overlay=document.getElementById('megalLoginOverlay');
+  const form=document.getElementById('megalLoginCard');
+  const error=document.getElementById('megalLoginError');
+  if(!overlay||!form||!error) return;
+  async function checkSession(){
+    try{
+      const r=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
+      if(!r.ok) return;
+      document.body.classList.add('authenticated');
+      overlay.style.display='none';
+      const sidebar=document.querySelector('.erp-sidebar');
+      if(sidebar&&!document.getElementById('megalLogout')){
+        const button=document.createElement('button');
+        button.id='megalLogout';button.type='button';button.textContent='Cerrar sesión';
+        button.addEventListener('click',async()=>{
+          await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});
+          window.location.reload();
+        });
+        sidebar.appendChild(button);
+      }
+    }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; }
+  }
+  form.addEventListener('submit',async function(event){
+    event.preventDefault();
+    error.textContent='';
+    const button=document.getElementById('megalLoginButton');
+    button.disabled=true;button.textContent='Ingresando...';
+    try{
+      const response=await fetch('/api/auth/login',{
+        method:'POST',credentials:'same-origin',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          username:document.getElementById('megalUsername').value,
+          password:document.getElementById('megalPassword').value
+        })
+      });
+      const result=await response.json();
+      if(!response.ok||!result.ok) throw new Error(result.error||'No se pudo iniciar sesión');
+      await checkSession();
+      if(!document.body.classList.contains('authenticated')) throw new Error('El servidor no confirmó la sesión. Revisá las variables de Preview.');
+    }catch(e){ error.textContent=e.message; }
+    finally{ button.disabled=false;button.textContent='Ingresar'; }
+  });
+  checkSession();
+})();
 </script>
 </body>
 </html>
