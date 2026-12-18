@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Megal ERP - Vercel Postgres FIX</title>
+<title>Megal ERP - PostgreSQL local</title>
 
 <!-- Leaflet GPS - TIENE QUE ESTAR EN EL HEAD -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
@@ -93,7 +93,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
 <button class="tab" onclick="mostrarSeccion('finanzas',this)">📊 Finanzas</button>
 <button class="tab nav-btn" onclick="mostrarSeccion('camaras',this)">📹 Cámaras</button>
 <button class="tab nav-btn" onclick="mostrarSeccion('marketing',this)">📢 Marketing</button>
-<div id="headerStatus" style="margin-top:auto;font-size:11px;color:#22c55e">● Conectado Postgres</div>
+<div id="headerStatus" style="margin-top:auto;font-size:11px;color:#22c55e">● Megal Bridge</div>
 </div>
 
 <div class="main">
@@ -101,7 +101,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
 <div id="view-resumen" class="view-section">
   <div class="card">
     <h3 style="font-weight:900">📊 Resumen - Rocha</h3>
-    <p style="font-size:11px;color:#94a3b8">Megal Gas - Base Postgres Neon</p>
+    <p style="font-size:11px;color:#94a3b8">Megal Gas - PostgreSQL local vía Megal Bridge</p>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px">
       <div class="card" style="margin:0;text-align:center"><p style="font-size:10px;color:#94a3b8">VENTAS HOY</p><b id="resVentasHoy" style="font-size:20px;color:#22c55e">$0</b><p style="font-size:10px" id="resVentasCount">0 ventas</p></div>
       <div class="card" style="margin:0;text-align:center"><p style="font-size:10px;color:#94a3b8">STOCK LLENAS</p><b id="resStockTotal" style="font-size:20px">0</b><p style="font-size:10px" id="resStockDetalle">11:0 | 13:0 | 45:0</p></div>
