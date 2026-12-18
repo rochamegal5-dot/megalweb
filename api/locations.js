@@ -1,7 +1,9 @@
+import { requireAuth } from './lib/auth.js';
 // api/locations.js - GPS Locations 100% POSTGRES - sin Turso
 export default async function handler(req, res) {
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   let sql;
   try {
