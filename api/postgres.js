@@ -688,9 +688,15 @@ try {
         const vel = parseFloat(body.velocidad ?? body.speed ?? 0) || 0;
         const bat = parseFloat(body.bateria ?? body.battery ?? 0) || 0;
         const repId = String(body.repartidor_id || body.device_id || body.repartidor || '');
-        const fechaLocal = body.fecha_local || body.hoy || new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
         const eventId = typeof body.event_id === 'string' && body.event_id.length <= 80 ? body.event_id : null;
-        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy, event_id) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${eventId}) ON CONFLICT DO NOTHING`;
+        let capturedAt = body.timestamp ? new Date(body.timestamp) : new Date();
+        if (Number.isNaN(capturedAt.getTime()) || capturedAt.getTime() > Date.now() + 5 * 60 * 1000) capturedAt = new Date();
+        // No conservar puntos cuya captura ya superó la ventana operativa de 48 horas.
+        if (capturedAt.getTime() < Date.now() - 48 * 60 * 60 * 1000) {
+          return res.status(200).json({ ok: true, event_id: eventId, expired: true });
+        }
+        const fechaLocal = body.fecha_local || body.hoy || capturedAt.toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' });
+        await sql`INSERT INTO gps_locations (repartidor_id, device_id, lat, lng, latitude, longitude, velocidad, speed, bateria, battery, fecha_local, hoy, event_id, created_at) VALUES (${repId}, ${repId}, ${lat}, ${lng}, ${lat}, ${lng}, ${vel}, ${vel}, ${bat}, ${bat}, ${fechaLocal}, ${fechaLocal}, ${eventId}, ${capturedAt.toISOString()}) ON CONFLICT DO NOTHING`;
         return res.status(200).json({ ok: true, event_id: eventId });
       }
 
