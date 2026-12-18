@@ -1,6 +1,9 @@
+import { requireAuth } from './lib/auth.js';
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
+  // El emisor Android conserva POST GPS; todo el ERP requiere sesión.
+  if (!(String(req.query.table || '').toLowerCase() === 'gps_locations' && req.method === 'POST') && !requireAuth(req, res)) return;
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
   let sql;
