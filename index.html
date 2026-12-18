@@ -2959,6 +2959,12 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
     try{
       const r=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'});
       if(!r.ok) return;
+      // Reintentar la carga inicial del ERP después de que el navegador reciba la cookie.
+      if(sessionStorage.getItem('megalAuthReady')!=='1'){
+        sessionStorage.setItem('megalAuthReady','1');
+        window.location.reload();
+        return;
+      }
       document.body.classList.add('authenticated');
       overlay.style.display='none';
       const sidebar=document.querySelector('.erp-sidebar');
@@ -2967,6 +2973,7 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
         button.id='megalLogout';button.type='button';button.textContent='Cerrar sesión';
         button.addEventListener('click',async()=>{
           await fetch('/api/auth/logout',{method:'POST',credentials:'same-origin'});
+          sessionStorage.removeItem('megalAuthReady');
           window.location.reload();
         });
         sidebar.appendChild(button);
