@@ -8,10 +8,12 @@ export default async function handler(req, res) {
 
   let sql;
   try {
-    const mod = await import('@vercel/postgres');
-    sql = mod.sql;
+    const { getSql } = await import("./lib/db.js");
+    sql = await getSql();
   } catch (e) {
-    return res.status(200).json({ ok: false, error: 'PG lib: ' + e.message });
+    console.error("MEGAL BRIDGE:", e.message);
+    return res.status(503).json({ ok: false, error: "Base de datos no disponible" });
+  });
   }
 
   try {
