@@ -31,6 +31,7 @@ No guardar estos valores en Git. Tras cambiar variables, Vercel requiere un nuev
 Scripts:
 - `scripts/backup-postgres.ps1`: crea backup custom de PostgreSQL 17, comprueba que `pg_restore --list` lo puede leer, calcula SHA-256, conserva 30 días en local y copia a carpeta externa sincronizada si está configurada.
 - `scripts/install-backup-task.ps1`: programa ejecución diaria a las 02:00.
+- `scripts/test-restore.ps1`: restaura un backup en una base separada `megal_erp_restore_test`; nunca borra ni modifica `megal_erp`.
 
 Para que la tarea funcione sin pedir contraseña, configurar el archivo de credenciales de PostgreSQL del usuario Windows en:
 `%APPDATA%\postgresql\pgpass.conf`
@@ -40,7 +41,7 @@ Formato de una línea:
 
 Restringir permisos NTFS de ese archivo al usuario Windows correspondiente. No subirlo a Git ni compartirlo.
 
-Para una copia fuera de la PC, configurar la variable de usuario `MEGAL_BACKUP_EXTERNAL` apuntando a una carpeta realmente sincronizada con OneDrive, Google Drive u otro proveedor. Si no existe esa configuración, el script deja constancia de que solo se hizo copia local. La sincronización debe verificarse desde el proveedor; copiar a una carpeta local no equivale a backup externo.
+Para una copia fuera de la PC, configurar la variable de usuario `MEGAL_BACKUP_EXTERNAL` apuntando a una carpeta realmente sincronizada con OneDrive, Google Drive u otro proveedor. Si no existe esa configuración, el script deja constancia de que solo se hizo copia local. La sincronización debe verificarse desde el proveedor; copiar a una carpeta local no equivale a backup externo. Para validar una restauración completa, ejecutar `scripts/test-restore.ps1 -BackupPath 'C:\\MegalBackups\\archivo.backup'`; el script no sobrescribe una base de prueba preexistente.
 
 ## Límites que deben validarse antes de producción
 - El Bridge recibe SQL parametrizado desde Vercel; el endpoint `/query` debe seguir protegido por secreto fuerte y HTTPS. No usarlo directamente desde el navegador.
