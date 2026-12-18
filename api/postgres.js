@@ -7,13 +7,13 @@ export default async function handler(req, res) {
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
   let sql;
-    try {
-    process.env.POSTGRES_URL = process.env.NEON2_POSTGRES_URL || process.env.NEON2_DATABASE_URL || process.env.POSTGRES_URL || process.env.DATABASE_URL;
-    process.env.DATABASE_URL = process.env.POSTGRES_URL;
-    const m = await import('@vercel/postgres');
-    sql = m.sql;
-  }
-  catch (e) { return res.status(200).json({ data: [], ok: false, error: e.message }); } 
+  try {
+    const { getSql } = await import("./lib/db.js");
+    sql = await getSql();
+  } catch (e) {
+    console.error("MEGAL BRIDGE:", e.message);
+    return res.status(503).json({ data: [], ok: false, error: "Base de datos no disponible" });
+  } 
   
   
 
