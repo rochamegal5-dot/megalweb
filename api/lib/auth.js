@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual, randomBytes, scryptSync } from "node:crypto";
 
 const COOKIE_NAME = "megal_session";
 const SESSION_SECONDS = 8 * 60 * 60;
@@ -8,11 +8,9 @@ function secret() {
   if (!value || value.length < 32) throw new Error("SESSION_SECRET debe tener al menos 32 caracteres");
   return value;
 }
-
 function sign(value) {
   return createHmac("sha256", secret()).update(value).digest("base64url");
 }
-
 function readCookie(req, name) {
   const header = req.headers?.cookie || "";
   for (const part of header.split(";")) {
@@ -22,7 +20,6 @@ function readCookie(req, name) {
   }
   return "";
 }
-
 export function createSessionCookie(username) {
   const payload = Buffer.from(JSON.stringify({
     sub: username,
@@ -31,11 +28,9 @@ export function createSessionCookie(username) {
   const token = payload + "." + sign(payload);
   return `${COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${SESSION_SECONDS}`;
 }
-
 export function clearSessionCookie() {
   return `${COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 }
-
 export function getSession(req) {
   try {
     const token = readCookie(req, COOKIE_NAME);
@@ -47,11 +42,8 @@ export function getSession(req) {
     const payload = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     if (!payload.sub || !Number.isInteger(payload.exp) || payload.exp <= Math.floor(Date.now() / 1000)) return null;
     return { username: payload.sub };
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
-
 export function requireAuth(req, res) {
   const session = getSession(req);
   if (!session) {
@@ -60,11 +52,30 @@ export function requireAuth(req, res) {
   }
   return session;
 }
-
-export function verifyAdminPassword(password) {
-  const expected = process.env.ADMIN_PASSWORD;
-  if (!expected || expected.length < 12) throw new Error("ADMIN_PASSWORD debe tener al menos 12 caracteres y estar configurada");
+function hashPassword(password, salt) {
+  return scryptSync(String(password), salt, 64).toString("hex");
+}
+export async function verifyAdminPassword(password) {
+  const { getSql } = await import("./db.js");
+  const sql = await getSql();
+  await sql`CREATE TABLE IF NOT EXISTS megal_auth_credentials (username TEXT PRIMARY KEY, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+  const stored = (await sql`SELECT password_salt, password_hash FROM megal_auth_credentials WHERE username = 'admin' LIMIT 1`).rows[0];
+  if (stored) {
+    const actual = Buffer.from(hashPassword(password, stored.password_salt), "hex");
+    const expected = Buffer.from(stored.password_hash, "hex");
+    return actual.length === expected.length && timingSafeEqual(actual, expected);
+  }
+  const expectedPassword = process.env.ADMIN_PASSWORD;
+  if (!expectedPassword || expectedPassword.length < 12) throw new Error("ADMIN_PASSWORD debe tener al menos 12 caracteres y estar configurada");
   const supplied = Buffer.from(String(password ?? ""));
-  const stored = Buffer.from(expected);
-  return supplied.length === stored.length && timingSafeEqual(supplied, stored);
+  const expected = Buffer.from(expectedPassword);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+export async function saveAdminPassword(password) {
+  const { getSql } = await import("./db.js");
+  const sql = await getSql();
+  await sql`CREATE TABLE IF NOT EXISTS megal_auth_credentials (username TEXT PRIMARY KEY, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`;
+  const salt = randomBytes(16).toString("hex");
+  const hash = hashPassword(password, salt);
+  await sql`INSERT INTO megal_auth_credentials (username, password_salt, password_hash, updated_at) VALUES ('admin', ${salt}, ${hash}, NOW()) ON CONFLICT (username) DO UPDATE SET password_salt = EXCLUDED.password_salt, password_hash = EXCLUDED.password_hash, updated_at = NOW()`;
 }
