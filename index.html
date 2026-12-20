@@ -2978,6 +2978,29 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
         });
         sidebar.appendChild(button);
       }
+      if(sidebar&&!document.getElementById('megalChangePassword')) {
+        const changeButton=document.createElement('button');
+        changeButton.id='megalChangePassword';changeButton.type='button';
+        changeButton.textContent='Cambiar contraseña';
+        changeButton.style.cssText='margin-top:8px;padding:9px;background:#1d4ed8;color:#fff;border:0;border-radius:8px;font-weight:700;cursor:pointer';
+        changeButton.addEventListener('click',async()=>{
+          const currentPassword=window.prompt('Ingresá tu contraseña actual:');
+          if(currentPassword===null)return;
+          const newPassword=window.prompt('Ingresá la nueva contraseña (mínimo 12 caracteres):');
+          if(newPassword===null)return;
+          const confirmPassword=window.prompt('Repetí la nueva contraseña:');
+          if(confirmPassword===null)return;
+          if(newPassword!==confirmPassword){alert('Las contraseñas nuevas no coinciden.');return;}
+          if(newPassword.length<12){alert('La nueva contraseña debe tener al menos 12 caracteres.');return;}
+          try{
+            const response=await fetch('/api/auth/change-password',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({currentPassword,newPassword})});
+            const result=await response.json();
+            if(!response.ok||!result.ok)throw new Error(result.error||'No se pudo cambiar la contraseña.');
+            alert('Contraseña cambiada correctamente. Usá la nueva la próxima vez que ingreses.');
+          }catch(e){alert(e.message);}
+        });
+        sidebar.appendChild(changeButton);
+      }
       return true;
     }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; return false; }
   }
