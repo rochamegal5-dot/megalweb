@@ -2978,7 +2978,8 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
         });
         sidebar.appendChild(button);
       }
-      if(sidebar&&!document.getElementById('megalChangePassword')) {
+      const sidebarForPassword=document.querySelector('.erp-sidebar');
+      if(sidebarForPassword&&!document.getElementById('megalChangePassword')) {
         const changeButton=document.createElement('button');
         changeButton.id='megalChangePassword';changeButton.type='button';
         changeButton.textContent='Cambiar contraseña';
@@ -2999,7 +3000,7 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
             alert('Contraseña cambiada correctamente. Usá la nueva la próxima vez que ingreses.');
           }catch(e){alert(e.message);}
         });
-        sidebar.appendChild(changeButton);
+        sidebarForPassword.appendChild(changeButton);
       }
       return true;
     }catch(e){ error.textContent='No se pudo comprobar la sesión. Revisá tu conexión.'; return false; }
