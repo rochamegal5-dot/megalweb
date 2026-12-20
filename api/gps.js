@@ -1,17 +1,17 @@
+import { requireAuth } from './lib/auth.js';
 // /api/gps.js - GPS 100% POSTGRES - sin Turso
 export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
   res.setHeader("Content-Type", "application/json");
   if (req.method === "OPTIONS") return res.status(200).end();
+  if (!requireAuth(req, res)) return;
 
   let sql;
   try {
-    const mod = await import('@vercel/postgres');
-    sql = mod.sql;
+    const { getSql } = await import("./lib/db.js");
+    sql = await getSql();
   } catch (e) {
-    return res.status(200).json({ ok: false, error: 'PG lib: ' + e.message });
+    console.error("MEGAL BRIDGE:", e.message);
+    return res.status(503).json({ ok: false, error: "Base de datos no disponible" });
   }
 
   try {
