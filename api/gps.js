@@ -12,7 +12,6 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error("MEGAL BRIDGE:", e.message);
     return res.status(503).json({ ok: false, error: "Base de datos no disponible" });
-  });
   }
 
   try {
