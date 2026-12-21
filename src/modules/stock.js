@@ -53,6 +53,20 @@ export async function initStock() {
             </div>`;
           }).join('')}
         </div>
+        <section style="margin-top:18px;padding:14px;border-radius:10px;background:#fff7ed;color:#0f172a">
+          <h4 style="font-weight:700">Registrar balance inicial del depósito</h4>
+          <p style="font-size:12px;margin:5px 0 10px">Solo permite crear el balance si todavía no existe para ese producto. No reemplaza saldos existentes y deja un movimiento de auditoría.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <select id="stock-inicial-producto" style="padding:9px;flex:1;min-width:110px">
+              <option value="11">11 kg</option><option value="13">13 kg</option><option value="45">45 kg</option><option value="43.5">43,5 kg (depósito)</option>
+            </select>
+            <input id="stock-inicial-llenas" type="number" min="0" step="1" value="0" style="padding:9px;width:82px" aria-label="Llenas" title="Llenas">
+            <input id="stock-inicial-vacias" type="number" min="0" step="1" value="0" style="padding:9px;width:82px" aria-label="Vacías" title="Vacías">
+            <input id="stock-inicial-cambio" type="number" min="0" step="1" value="0" style="padding:9px;width:82px" aria-label="Defectuosas" title="Defectuosas">
+            <button id="stock-inicial-guardar" type="button" style="padding:9px 12px;background:#c2410c;color:white;border:0;border-radius:7px;font-weight:700">REGISTRAR</button>
+          </div>
+          <small id="stock-inicial-mensaje" role="status" style="display:block;margin-top:8px"></small>
+        </section>
         <section style="margin-top:18px;padding:14px;border-radius:10px;background:#f1f5f9;color:#0f172a">
           <h4 style="font-weight:700">Cargar garrafas a una camioneta</h4>
           <p style="font-size:12px;margin:5px 0 10px">Solo admite 11, 13 y 45 kg. El tubo de 45 kg es opcional; el de 43,5 kg no se carga a camionetas.</p>
@@ -81,6 +95,44 @@ export async function initStock() {
           </div>
         </div>
       </div>`;
+
+    const btnInicial = document.getElementById('stock-inicial-guardar');
+    btnInicial.addEventListener('click', async () => {
+      const mensaje = document.getElementById('stock-inicial-mensaje');
+      const producto = document.getElementById('stock-inicial-producto').value;
+      const llenas = Number(document.getElementById('stock-inicial-llenas').value);
+      const vacias = Number(document.getElementById('stock-inicial-vacias').value);
+      const para_cambio = Number(document.getElementById('stock-inicial-cambio').value);
+      if (![llenas, vacias, para_cambio].every(n => Number.isInteger(n) && n >= 0)) {
+        mensaje.textContent = 'Las cantidades deben ser números enteros iguales o mayores que cero.';
+        return;
+      }
+      if (llenas + vacias + para_cambio === 0) {
+        mensaje.textContent = 'Ingresá al menos una unidad.';
+        return;
+      }
+      btnInicial.disabled = true;
+      mensaje.textContent = 'Registrando balance inicial…';
+      try {
+        const movimientoId = 'BAL_WEB_' + (crypto.randomUUID?.() || Date.now().toString());
+        await api('deposito', 'POST', {
+          accion: 'balance_inicial',
+          movimiento_id: movimientoId,
+          producto_id: producto,
+          llenas,
+          vacias,
+          para_cambio,
+          en_uso: 0,
+          kilos_en_uso: 0,
+          kilos_restantes: 0
+        });
+        mensaje.textContent = 'Balance inicial registrado y auditado.';
+        await initStock();
+      } catch (error) {
+        mensaje.textContent = error.message;
+        btnInicial.disabled = false;
+      }
+    });
 
     const btn = document.getElementById('stock-cargar');
     btn.disabled = repartidores.length === 0;
