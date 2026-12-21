@@ -1076,25 +1076,42 @@ function activarModoPunto() {
 }
 
 async function cargarPuntosRefGps(){
+  const div=document.getElementById('gpsPuntosRef');
+  let referencias=[], encontrados=[];
+  const errores=[];
   try{
-    const [rRef,rRuta]=await Promise.all([
-      fetch('/api/postgres?table=puntos_ref',{cache:'no-store'}),
-      fetch('/api/postgres?table=puntos_ruta',{cache:'no-store'})
-    ]);
-    if(!rRef.ok || !rRuta.ok) throw new Error('HTTP '+rRef.status+'/'+rRuta.status);
-    const [jRef,jRuta]=await Promise.all([rRef.json(),rRuta.json()]);
-    if(!jRef.ok || !jRuta.ok) throw new Error(jRef.error||jRuta.error||'Error consultando referencias');
-    const referencias=Array.isArray(jRef.data)?jRef.data:[];
-    const encontrados=(Array.isArray(jRuta.data)?jRuta.data:[])
+    const r=await fetch('/api/postgres?table=puntos_ref&_t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    if(!j.ok) throw new Error(j.error||'Error consultando puntos_ref');
+    referencias=Array.isArray(j.data)?j.data:[];
+  }catch(e){ errores.push('Referencias: '+e.message); console.error('GPS puntos_ref:',e); }
+  // Los puntos de ruta son complementarios: un error aquí nunca debe ocultar puntos_ref.
+  try{
+    const r=await fetch('/api/postgres?table=puntos_ruta&_t='+Date.now(),{cache:'no-store'});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    if(!j.ok) throw new Error(j.error||'Error consultando puntos_ruta');
+    encontrados=(Array.isArray(j.data)?j.data:[])
       .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
       .map(p=>({...p,_origen:'puntos_ruta',direccion:'Encontrado / Prospecto'}));
-    const pts=[...referencias,...encontrados];
-    const div=document.getElementById('gpsPuntosRef');
-    if(div) div.innerHTML=pts.length?pts.map(p=>p._origen==='puntos_ruta'
+  }catch(e){ errores.push('Puntos de ruta: '+e.message); console.warn('GPS puntos_ruta:',e); }
+  const pts=[...referencias,...encontrados];
+  const validos=pts.filter(p=>{
+    const lat=Number(p.lat ?? p.latitud ?? p.latitude);
+    const lng=Number(p.lng ?? p.longitud ?? p.longitude);
+    return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
+  });
+  if(div){
+    const lineas=pts.map(p=>p._origen==='puntos_ruta'
       ? `🟣 <b>${p.nombre||p.id}</b> — Encontrado / Prospecto`
-      : `📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`).join('<br>'):'Sin puntos cargados. Apretá 📍 Agregar punto y hacé clic en el mapa.';
-    return pts;
-  }catch(e){ console.warn('Error cargando puntos del mapa',e); return []; }
+      : `📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${String(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`);
+    div.innerHTML=lineas.length?lineas.join('<br>'):'No se recibieron puntos de referencia.';
+    if(errores.length) div.innerHTML+='<br><small style="color:#f59e0b">Aviso: '+errores.join(' | ')+'</small>';
+    if(pts.length&&!validos.length) div.innerHTML+='<br><small style="color:#ef4444">Los registros no contienen coordenadas válidas para el mapa.</small>';
+  }
+  console.info('GPS referencias:',{referencias:referencias.length,encontrados:encontrados.length,coordenadasValidas:validos.length,errores});
+  return validos;
 }
 
  
@@ -1138,6 +1155,12 @@ async function cargarPuntosRefGps(){
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
     mapa._gpsPuntosMarkers.push(m);
   });
+  // En la primera carga, encuadrar las referencias para que no queden fuera del área visible.
+  if(mapa._gpsPuntosMarkers.length && !mapa._gpsPuntosFit){
+    const grupo=L.featureGroup(mapa._gpsPuntosMarkers);
+    mapa.fitBounds(grupo.getBounds().pad(0.12),{maxZoom:14});
+    mapa._gpsPuntosFit=true;
+  }
 }
 
 async function eliminarPunto(id, nombre){
