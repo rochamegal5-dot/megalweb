@@ -1,14 +1,21 @@
 // api/lib/db.js
-// Adaptador server-to-server para ejecutar las consultas parametrizadas del ERP
-// contra el Megal Bridge. BRIDGE_SECRET nunca se entrega al navegador.
+// Adaptador server-to-server para ejecutar consultas parametrizadas contra Megal Bridge.
+// BRIDGE_SECRET nunca se entrega al navegador.
 export async function getSql() {
-  const base = String(process.env.BRIDGE_URL || "").replace(/\/+$/, "");
-  const secret = String(process.env.BRIDGE_SECRET || "");
+  const base = String(process.env.BRIDGE_URL || "").trim().replace(/\/+$/, "");
+  const secret = String(process.env.BRIDGE_SECRET || "").trim();
 
-  if (!base || !secret || secret.length < 32) {
-    throw new Error("Megal Bridge no configurado en el servidor");
+  if (!base) throw new Error("BRIDGE_URL no está configurada en Production");
+  if (secret.length < 32) {
+    throw new Error("BRIDGE_SECRET no está configurada o tiene menos de 32 caracteres");
   }
-  const parsed = new URL(base);
+
+  let parsed;
+  try {
+    parsed = new URL(base);
+  } catch {
+    throw new Error("BRIDGE_URL no contiene una dirección válida");
+  }
   if (parsed.protocol !== "https:" && parsed.hostname !== "localhost" && parsed.hostname !== "127.0.0.1") {
     throw new Error("BRIDGE_URL debe usar HTTPS");
   }
