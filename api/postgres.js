@@ -380,7 +380,8 @@ try {
           const balance = await sql`
             WITH creado AS (
               INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
-              VALUES (${pid},${llenas},${vacias},${kilos_en_uso},${kilos_restantes},${para_cambio},${en_uso})
+              SELECT ${pid},${llenas},${vacias},${kilos_en_uso},${kilos_restantes},${para_cambio},${en_uso}
+              WHERE NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
               ON CONFLICT (producto_id) DO NOTHING
               RETURNING producto_id
             ),
