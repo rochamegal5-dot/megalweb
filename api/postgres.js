@@ -1,4 +1,8 @@
 import { requireAuth } from './lib/auth.js';
+
+// Inicialización de esquema una sola vez por instancia caliente de Vercel.
+// Si falla, se libera la promesa para permitir reintentar en la siguiente petición.
+let schemaReady = null;
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
@@ -18,6 +22,8 @@ export default async function handler(req, res) {
   
 
 try {
+    if (!schemaReady) {
+      schemaReady = (async () => {
     await sql`CREATE TABLE IF NOT EXISTS deposito (producto_id TEXT PRIMARY KEY, llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, kilos_en_uso DOUBLE PRECISION DEFAULT 0, kilos_restantes DOUBLE PRECISION DEFAULT 0, para_cambio INTEGER DEFAULT 0, en_uso INTEGER DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS ventas (id TEXT PRIMARY KEY, fecha TIMESTAMP DEFAULT NOW(), producto_id TEXT, cliente_nombre TEXT, cantidad INTEGER DEFAULT 1, total DOUBLE PRECISION DEFAULT 0, flete DOUBLE PRECISION DEFAULT 0, pago TEXT DEFAULT 'contado', tipo_cliente TEXT DEFAULT 'consumidor_final', modo TEXT DEFAULT 'mostrador', repartidor_id TEXT, kilos DOUBLE PRECISION DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0)`;
@@ -76,6 +82,10 @@ try {
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS estado TEXT DEFAULT 'Cobrado'`;
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT ''`;
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS categoria TEXT DEFAULT ''`;
+
+      })().catch(error => { schemaReady = null; throw error; });
+    }
+    await schemaReady;
 
     // No crear stock ficticio automáticamente. Los módulos comerciales están en etapa de prueba
     // y el balance inicial debe ser cargado explícitamente desde la web.
