@@ -119,7 +119,7 @@ try {
     if (req.method === 'DELETE') {
       if (!id) return res.status(200).json({ ok: false, error: 'falta id' });
       try {
-        if (table === 'ventas') await sql`DELETE FROM ventas WHERE id=${id}`;
+        if (table === 'ventas') return res.status(409).json({ok:false,error:'No se permite borrar ventas desde aquí porque puede alterar el inventario. Registrá una anulación con reversión de stock.'});
         else if (table === 'productos') await sql`DELETE FROM productos WHERE id=${id}`;
         else if (table === 'clientes') await sql`DELETE FROM clientes WHERE id=${id}`;
         else if (table === 'proveedores') await sql`DELETE FROM proveedores WHERE id=${id}`;
@@ -129,10 +129,10 @@ try {
         else if (table === 'cierres') await sql`DELETE FROM cierres WHERE id=${id}`;
         else if (table === 'cierres_caja') await sql`DELETE FROM cierres_caja WHERE id=${parseInt(id)}`;
         else if (table === 'jornadas') await sql`DELETE FROM jornadas WHERE id=${id}`;
-        else if (table === 'movimientos_stock') await sql`DELETE FROM movimientos_stock WHERE id=${id}`;
+        else if (table === 'movimientos_stock') return res.status(409).json({ok:false,error:'Los movimientos de stock son auditoría y no se pueden borrar.'});
         else if (table === 'puntos_ruta') await sql`DELETE FROM puntos_ruta WHERE id=${id}`;
-        else if (table === 'stock_camioneta') await sql`DELETE FROM stock_camioneta WHERE id=${id}`;
-        else if (table === 'stock_deposito') await sql`DELETE FROM stock_deposito WHERE id=${id}`;
+        else if (table === 'stock_camioneta') return res.status(409).json({ok:false,error:'El stock de camioneta solo se modifica mediante transferencias registradas.'});
+        else if (table === 'stock_deposito') return res.status(409).json({ok:false,error:'El stock de depósito no se puede borrar directamente.'});
         // === FINANZAS - NUEVO ===
         else if (table === 'deudas') await sql`DELETE FROM deudas WHERE id=${id}`;
         else if (table === 'cheques') await sql`DELETE FROM cheques WHERE id=${id}`;
@@ -343,7 +343,7 @@ try {
         if (body.accion === 'venta_fraccionada') {
           return res.status(400).json({ok:false,error:'La recarga debe registrarse desde ventas para guardar venta y consumo de gas en una sola operación.'});
         }
-        if (body.accion === 'balance_inicial' || body.producto_id) {
+        if (body.accion === 'balance_inicial') {
           const pid = String(body.producto_id || '');
           const llenas = body.llenas === undefined ? 0 : Number(body.llenas);
           const vacias = body.vacias === undefined ? 0 : Number(body.vacias);
@@ -376,8 +376,25 @@ try {
           } else if (en_uso !== 0 || kilos_en_uso !== 0 || kilos_restantes !== 0) {
             return res.status(400).json({ok:false,error:'El control de kilos y tubo en uso es exclusivo del producto 43.5.'});
           }
-          await sql`INSERT INTO deposito (producto_id, llenas, vacias, kilos_en_uso, kilos_restantes, para_cambio, en_uso) VALUES (${pid}, ${llenas}, ${vacias}, ${kilos_en_uso}, ${kilos_restantes}, ${para_cambio}, ${en_uso}) ON CONFLICT (producto_id) DO UPDATE SET llenas=${llenas}, vacias=${vacias}, kilos_en_uso=${kilos_en_uso}, kilos_restantes=${kilos_restantes}, para_cambio=${para_cambio}, en_uso=${en_uso}`;
-          return res.status(200).json({ ok: true });
+          const movId = String(body.movimiento_id || ('BAL_' + Date.now()));
+          const balance = await sql`
+            WITH creado AS (
+              INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
+              VALUES (${pid},${llenas},${vacias},${kilos_en_uso},${kilos_restantes},${para_cambio},${en_uso})
+              ON CONFLICT (producto_id) DO NOTHING
+              RETURNING producto_id
+            ),
+            movimiento AS (
+              INSERT INTO movimientos_stock (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},'balance_inicial',${pid},'',${llenas},${vacias},${para_cambio},'Alta inicial de balance',${movId},NOW()
+              FROM creado
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            )
+            SELECT producto_id FROM creado
+          `;
+          if (!balance.rows.length) return res.status(409).json({ok:false,error:'Ya existe un balance para este producto. No se sobrescribió el inventario.'});
+          return res.status(200).json({ ok: true, inicializado: true });
         }
       }
 
@@ -711,9 +728,9 @@ try {
         return res.status(200).json({ ok: true });
       }
       if (table === 'jornadas') { await sql`INSERT INTO jornadas (id, repartidor_id, fecha, hora_salida, hora_cierre, km_inicio, stock_11_inicial, stock_13_inicial, stock_45_inicial, cambio_inicial, estado) VALUES (${body.id}, ${body.repartidor_id||''}, ${body.fecha||''}, ${body.hora_salida||''}, ${body.hora_cierre||''}, ${parseInt(body.km_inicio)||0}, ${parseInt(body.stock_11_inicial)||0}, ${parseInt(body.stock_13_inicial)||0}, ${parseInt(body.stock_45_inicial)||0}, ${parseFloat(body.cambio_inicial)||0}, ${body.estado||'abierta'}) ON CONFLICT (id) DO UPDATE SET estado=${body.estado||'abierta'}, hora_cierre=${body.hora_cierre||''}`; return res.status(200).json({ ok: true }); }
-      if (table === 'stock_camioneta') { await sql`INSERT INTO stock_camioneta (id, repartidor_id, producto_id, llenas, vacias, defectuosas) VALUES (${body.id}, ${body.repartidor_id||''}, ${String(body.producto_id||'')}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}) ON CONFLICT (id) DO UPDATE SET llenas=${parseInt(body.llenas)||0}, vacias=${parseInt(body.vacias)||0}, defectuosas=${parseInt(body.defectuosas)||0}`; return res.status(200).json({ ok: true }); }
-      if (table === 'stock_deposito') { await sql`INSERT INTO stock_deposito (id, producto_id, llenas, vacias, defectuosas) VALUES (${body.id}, ${String(body.producto_id||'')}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}) ON CONFLICT (id) DO UPDATE SET llenas=${parseInt(body.llenas)||0}, vacias=${parseInt(body.vacias)||0}, defectuosas=${parseInt(body.defectuosas)||0}`; return res.status(200).json({ ok: true }); }
-      if (table === 'movimientos_stock') { await sql`INSERT INTO movimientos_stock (id, tipo_mov, producto_id, repartidor_id, llenas, vacias, defectuosas, observaciones, referencia_id, fecha) VALUES (${body.id}, ${body.tipo_mov||''}, ${String(body.producto_id||'')}, ${body.repartidor_id||''}, ${parseInt(body.llenas)||0}, ${parseInt(body.vacias)||0}, ${parseInt(body.defectuosas)||0}, ${body.observaciones||''}, ${body.referencia_id||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO NOTHING`; return res.status(200).json({ ok: true }); }
+      if (table === 'stock_camioneta') return res.status(409).json({ok:false,error:'El stock de camioneta solo se modifica mediante transferencias registradas.'});
+      if (table === 'stock_deposito') return res.status(409).json({ok:false,error:'El stock de depósito se modifica mediante operaciones auditadas.'});
+      if (table === 'movimientos_stock') return res.status(409).json({ok:false,error:'Los movimientos de stock se generan automáticamente con cada operación.'});
       if (table === 'puntos_ruta') { await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}`; return res.status(200).json({ ok: true }); }
 
       // === FINANZAS - DEUDAS / TERCEROS / NOTAS / CHEQUES - NUEVO ===
