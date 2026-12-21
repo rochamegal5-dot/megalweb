@@ -1175,7 +1175,7 @@ async function eliminarPunto(id, nombre){
 async function cargarGpsVivo(){
   const est=document.getElementById('gpsEstadoConexion'); if(est) est.textContent='● Actualizando...';
   try{
-    await cargarRepartidoresGps();
+    if(!gpsRepartidoresCache.length) await cargarRepartidoresGps();
     const [rGps, pts] = await Promise.all([ fetch('/api/postgres?table=gps_locations&_t='+Date.now(),{cache:'no-store'}), cargarPuntosRefGps() ]);
     if(!rGps.ok) throw new Error('GPS HTTP '+rGps.status);
     const j=await rGps.json(); if(!j.ok) throw new Error(j.error||'No se pudieron consultar ubicaciones');
