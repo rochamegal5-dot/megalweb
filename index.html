@@ -1155,6 +1155,12 @@ async function cargarPuntosRefGps(){
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
     mapa._gpsPuntosMarkers.push(m);
   });
+  // En la primera carga, encuadrar las referencias para que no queden fuera del área visible.
+  if(mapa._gpsPuntosMarkers.length && !mapa._gpsPuntosFit){
+    const grupo=L.featureGroup(mapa._gpsPuntosMarkers);
+    mapa.fitBounds(grupo.getBounds().pad(0.12),{maxZoom:14});
+    mapa._gpsPuntosFit=true;
+  }
 }
 
 async function eliminarPunto(id, nombre){
