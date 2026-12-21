@@ -903,7 +903,7 @@ function mostrarSeccion(id, btn){
     if(id==='proveedores'){ try{ cargarProveedores(); }catch(e){} }
     if(id==='repartidores'){ try{ cargarRepartidores(); }catch(e){} }
     if(id==='resumen') cargarResumen();
-    if(id==='gps'){ if(gpsMap) gpsMap.invalidateSize(); if(gpsMapHist) gpsMapHist.invalidateSize(); }
+    if(id==='gps'){ if(gpsMapa) gpsMapa.invalidateSize(); if(gpsMapaHist) gpsMapaHist.invalidateSize(); }
   }catch(e){ console.log('mostrarSeccion error',e); }
  },100);
 }    
@@ -1067,7 +1067,7 @@ function activarModoPunto() {
     
   async function cargarRepartidoresGps(){
   try{
-    const r=await fetch('/api/postgres?table=repartidores'); const j=await r.json(); gpsRepartidoresCache=j.data||[];
+    const r=await fetch('/api/postgres?table=repartidores&t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw new Error('HTTP '+r.status); const j=await r.json(); if(!j.ok) throw new Error(j.error||'No se pudieron cargar los repartidores'); gpsRepartidoresCache=Array.isArray(j.data)?j.data:[];
     const sel=document.getElementById('gpsRepartidor'); if(!sel) return;
     const actual=sel.value; sel.innerHTML='<option value="todos">Todos - Ver flota</option>';
     gpsRepartidoresCache.forEach(rep=>{ const o=document.createElement('option'); o.value=rep.id; o.textContent=rep.nombre||rep.id; sel.appendChild(o); });
@@ -1081,7 +1081,9 @@ async function cargarPuntosRefGps(){
       fetch('/api/postgres?table=puntos_ref',{cache:'no-store'}),
       fetch('/api/postgres?table=puntos_ruta',{cache:'no-store'})
     ]);
+    if(!rRef.ok || !rRuta.ok) throw new Error('HTTP '+rRef.status+'/'+rRuta.status);
     const [jRef,jRuta]=await Promise.all([rRef.json(),rRuta.json()]);
+    if(!jRef.ok || !jRuta.ok) throw new Error(jRef.error||jRuta.error||'Error consultando referencias');
     const referencias=Array.isArray(jRef.data)?jRef.data:[];
     const encontrados=(Array.isArray(jRuta.data)?jRuta.data:[])
       .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
@@ -1173,8 +1175,11 @@ async function eliminarPunto(id, nombre){
 async function cargarGpsVivo(){
   const est=document.getElementById('gpsEstadoConexion'); if(est) est.textContent='● Actualizando...';
   try{
-    const [rGps, pts] = await Promise.all([ fetch('/api/postgres?table=gps_locations'), cargarPuntosRefGps() ]);
-    const j=await rGps.json(); const todos=j.data||[];
+    await cargarRepartidoresGps();
+    const [rGps, pts] = await Promise.all([ fetch('/api/postgres?table=gps_locations&_t='+Date.now(),{cache:'no-store'}), cargarPuntosRefGps() ]);
+    if(!rGps.ok) throw new Error('GPS HTTP '+rGps.status);
+    const j=await rGps.json(); if(!j.ok) throw new Error(j.error||'No se pudieron consultar ubicaciones');
+    const todos=Array.isArray(j.data)?j.data:[];
     const ultimos={};
     todos.forEach(p=>{ const id=String(p.repartidor_id ?? p.device_id ?? p.repartidor ?? 'sin-id'); if(!ultimos[id] || gpsFecha(p) > gpsFecha(ultimos[id])) ultimos[id]=p; });
     asegurarLeaflet(()=>{
@@ -1359,7 +1364,7 @@ function initGpsHook(){
   const origMostrar = window.mostrarSeccion;
   if(origMostrar && !window._gpsHook){
     window._gpsHook=true;
-    window.mostrarSeccion = function(s){ origMostrar(s); if(s==='gps'){ cargarRepartidoresGps(); cargarGpsVivo(); if(gpsInterval) clearInterval(gpsInterval); gpsInterval=setInterval(()=>{ if(!document.getElementById('view-gps')?.classList.contains('hidden')) cargarGpsVivo(); },10000); } else { if(gpsInterval) clearInterval(gpsInterval); } };
+    window.mostrarSeccion = function(s, btn){ origMostrar(s, btn); if(s==='gps'){ if(gpsInterval) clearInterval(gpsInterval); cargarGpsVivo(); gpsInterval=setInterval(()=>{ if(!document.getElementById('view-gps')?.classList.contains('hidden')) cargarGpsVivo(); },15000); } else { if(gpsInterval) clearInterval(gpsInterval); } };
   }
 }
 if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded', initGpsHook); } else { initGpsHook(); }
