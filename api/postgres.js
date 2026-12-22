@@ -200,6 +200,32 @@ try {
             return res.status(409).json({ok:false,error:msg});
           }
         }
+        if (body.accion === 'recibir_vacio_tubo45') {
+          const rep=String(body.repartidor_id||'');
+          const cantidad=Number(body.cantidad||body.vacias);
+          const movId=String(body.movimiento_id||'');
+          if(!rep||!movId||!Number.isInteger(cantidad)||cantidad<1) return res.status(400).json({ok:false,error:'Indicá repartidor, cantidad de vacíos y referencia del movimiento.'});
+          const recibido=await sql`
+            WITH bloqueo AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('retorno_45'))),
+            actualizado AS (
+              UPDATE deposito d SET vacias=COALESCE(d.vacias,0)+${cantidad}
+              FROM bloqueo WHERE d.producto_id='45'
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
+              RETURNING d.vacias
+            ),
+            movimiento AS (
+              INSERT INTO movimientos_stock (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+              SELECT ${movId},'retorno_vacio_45','45',${rep},0,${cantidad},0,'Retorno de tubos vacíos al depósito central',${movId},NOW()
+              FROM actualizado ON CONFLICT (id) DO NOTHING RETURNING id
+            ) SELECT vacias FROM actualizado
+          `;
+          if(!recibido.rows.length) {
+            const dup=await sql`SELECT id FROM movimientos_stock WHERE id=${movId}`;
+            if(dup.rows.length) return res.status(200).json({ok:true,duplicada:true});
+            return res.status(409).json({ok:false,error:'No existe el balance del tubo 45 kg en el depósito central.'});
+          }
+          return res.status(200).json({ok:true,vacias:recibido.rows[0].vacias});
+        }
         if (body.accion === 'ingreso_remito') {
           const pid=String(body.producto_id||'');
           const trae=Number(body.trae_llenas)||0;
