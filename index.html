@@ -363,6 +363,8 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     </div>
   </div>
 
+  <div class="card" style="margin:0 0 16px;border:1px solid #0ea5e9"><h3 style="margin-bottom:8px">🚚 Tubos de 45 kg pendientes de carga</h3><p style="color:#94a3b8;font-size:13px;margin-bottom:10px">Las ventas de mostrador aparecen aquí. Al asignar el repartidor y cargar, se descuenta el tubo lleno del depósito central.</p><div id="pendientesTubo45" style="display:grid;gap:8px">Cargando ventas pendientes...</div></div>
+
   <!-- TAB 1: GAS -->
   <div id="tabStockGas">
     <div id="stockGasCards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px"></div>
@@ -1808,6 +1810,49 @@ async function eliminarProveedor(id){ if(!confirm('¿Borrar proveedor?')) return
 // --- STOCK ---
 
 // REEMPLAZA TU window.cargarStock COMPLETO POR ESTO
+window.cargarVentaTubo45 = async function(ventaId, repartidorId){
+  if(!ventaId||!repartidorId) return alert('Seleccioná un repartidor.');
+  if(!confirm('¿Confirmás cargar el tubo de 45 kg a la camioneta? Se descontará del depósito central.')) return;
+  try{
+    const api=(typeof API_ERP!=='undefined'?API_ERP:(typeof API!=='undefined'?API:'/api/postgres'));
+    const r=await fetch(api+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'cargar_venta_tubo45',venta_id:ventaId,repartidor_id:repartidorId})});
+    const j=await r.json();
+    if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo cargar el tubo.');
+    alert(j.duplicada?'Esta venta ya estaba cargada.':'Tubo cargado correctamente a la camioneta.');
+    await window.cargarStock();
+  }catch(e){alert(e.message||'Error al cargar el tubo.');}
+};
+
+window.devolverVaciosTubo45 = async function(repartidorId){
+  const cantidad=Number(document.getElementById('cantVaciosT45')?.value)||0;
+  if(!repartidorId||!Number.isInteger(cantidad)||cantidad<1) return alert('Elegí el repartidor e ingresá la cantidad de tubos vacíos.');
+  if(!confirm('¿Confirmás recibir '+cantidad+' tubo(s) vacío(s) de 45 kg en el depósito central?')) return;
+  try{
+    const api=(typeof API_ERP!=='undefined'?API_ERP:(typeof API!=='undefined'?API:'/api/postgres'));
+    const r=await fetch(api+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'transferir_camioneta',producto_id:'45',repartidor_id:repartidorId,tipo_mov:'devolver_camioneta',llenas:0,vacias:cantidad,defectuosas:0,movimiento_id:'RET45_'+Date.now()})});
+    const j=await r.json(); if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo registrar la devolución.');
+    alert('Se registraron '+cantidad+' tubo(s) vacío(s) en el depósito central.'); await window.cargarStock();
+  }catch(e){alert(e.message||'Error al registrar devolución.');}
+};
+
+window.cargarPendientesTubo45 = async function(){
+  const panel=document.getElementById('pendientesTubo45'); if(!panel) return;
+  try{
+    const api=(typeof API_ERP!=='undefined'?API_ERP:(typeof API!=='undefined'?API:'/api/postgres'));
+    const rs=await Promise.all([fetch(api+'?table=ventas',{cache:'no-store'}),fetch(api+'?table=repartidores',{cache:'no-store'}),fetch(api+'?table=stock_camioneta',{cache:'no-store'})]);
+    const js=await Promise.all(rs.map(r=>r.json()));
+    if(rs.some(r=>!r.ok)||js.some(j=>j.ok===false)) throw new Error('No se pudieron consultar ventas, repartidores o camionetas.');
+    const pendientes=(js[0].data||[]).filter(v=>String(v.producto_id)==='45'&&v.estado_entrega==='pendiente_carga');
+    const reps=js[1].data||[];
+    const esc=s=>String(s??'').replace(/[&<>\"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[ch]));
+    const htmlPendientes=pendientes.length?pendientes.map((v,i)=>{
+      const opts=reps.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.nombre||('Repartidor '+r.id))+'</option>').join('');
+      return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#0f172a;padding:12px;border-radius:8px"><div><b>'+esc(v.cliente_nombre||'Cliente')+'</b><div style="font-size:12px;color:#94a3b8">Venta '+esc(v.id)+' · Cantidad: '+esc(v.cantidad||1)+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><select id="repT45_'+i+'" style="padding:8px;border-radius:6px;background:#1f2937;color:white;border:1px solid #475569"><option value="">Elegir repartidor</option>'+opts+'</select><button onclick="cargarVentaTubo45('+JSON.stringify(String(v.id))+',document.getElementById(\'repT45_'+i+'\').value)" style="background:#0ea5e9;color:white;padding:9px 12px;border:0;border-radius:7px;font-weight:bold">Cargar a camioneta</button></div></div>';
+    }).join(''):'<div style="color:#94a3b8;padding:8px">No hay tubos de 45 kg pendientes de carga.</div>';
+    panel.innerHTML=htmlPendientes + '<div style="border-top:1px solid #334155;margin-top:8px;padding-top:12px"><b>↩️ Devolución de tubos vacíos al depósito central</b><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><select id="repVaciosT45" style="padding:8px;border-radius:6px;background:#1f2937;color:white;border:1px solid #475569"><option value="">Elegir repartidor</option>'+reps.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.nombre||('Repartidor '+r.id))+'</option>').join('')+'</select><input id="cantVaciosT45" type="number" min="1" step="1" value="1" style="width:90px;padding:8px;border-radius:6px;background:#1f2937;color:white;border:1px solid #475569"><button onclick="devolverVaciosTubo45(document.getElementById(\'repVaciosT45\').value)" style="background:#16a34a;color:white;padding:9px 12px;border:0;border-radius:7px;font-weight:bold">Registrar vacíos recibidos</button></div></div>';
+  }catch(e){panel.innerHTML='<div style="color:#f87171;padding:8px">'+String(e.message||'Error al cargar pendientes')+'</div>';}
+};
+
 window.cargarStock = async function(){
   try{
     const rDep = await fetch(API+'?table=deposito',{cache:'no-store'});
@@ -1864,6 +1909,8 @@ window.cargarStock = async function(){
         return `<tr style="${stock<=stockMin?'background:rgba(239,68,68,0.08)':''}"><td style="padding:8px;border:1px solid #1f2937"><b>${p.id}</b> ${p.nombre||''}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center;color:${stock<=stockMin?'#ef4444':'#22c55e'}">${stock}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stockMin}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right">$${p.precio_compra||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:right;color:#22c55e">$${p.precio_venta||0}</td><td style="padding:8px;border:1px solid #1f2937;text-align:center">${stock<=stockMin?'<span style="color:#ef4444">🔴 Bajo</span>':'<span style="color:#22c55e">🟢 OK</span>'}</td><td style="padding:8px;border:1px solid #1f2937"><button onclick="abrirModalIngresoInicial('${p.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px">Ajustar</button></td></tr>`;
       }).join('') : '<tr><td colspan="7" style="padding:12px;text-align:center;color:#64748b">Sin otros productos</td></tr>';
     }
+
+    await window.cargarPendientesTubo45();
 
   }catch(e){ 
     console.error('cargarStock',e); 
