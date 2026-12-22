@@ -673,9 +673,10 @@ try {
           }
           let fleteOficial = 0;
           const cobraFlete = esApp || String(body.modo || '') === 'domicilio';
-          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '11') fleteOficial = cfg.flete_11_particular || 151;
-          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '13') fleteOficial = cfg.flete_13_particular || 154;
-          if (cobraFlete && tipoPrecio === 'particular_mides' && pidRaw === '13') fleteOficial = cfg.flete_13_particular_mides || 152;
+          const leerFlete = (clave, defecto) => Object.prototype.hasOwnProperty.call(cfg,clave) ? (Number(cfg[clave])||0) : defecto;
+          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '11') fleteOficial = leerFlete('flete_11_particular',151);
+          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '13') fleteOficial = leerFlete('flete_13_particular',154);
+          if (cobraFlete && tipoPrecio === 'particular_mides' && pidRaw === '13') fleteOficial = leerFlete('flete_13_particular_mides',152);
           const recargoTarjeta = pagoParaGuardar === 'tarjeta_credito' ? 100 * cantParaGuardar : 0;
           totalRegistro = precioOficial * cantParaGuardar + fleteOficial + recargoTarjeta;
           fleteRegistro = fleteOficial;
