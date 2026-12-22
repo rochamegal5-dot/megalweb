@@ -455,9 +455,9 @@ try {
             ),
             camion_actualizado AS (
               UPDATE stock_camioneta s
-              SET llenas=COALESCE(s.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN -${llenas} ELSE ${llenas} END,
-                  vacias=COALESCE(s.vacias,0)-${vacias},
-                  defectuosas=COALESCE(s.defectuosas,0)-${defectuosas}
+              SET llenas=COALESCE(s.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN (0 - (${llenas}::integer)) ELSE ${llenas}::integer END,
+                  vacias=COALESCE(s.vacias,0) - (${vacias}::integer),
+                  defectuosas=COALESCE(s.defectuosas,0) - (${defectuosas}::integer)
               FROM valido v,deposito_actualizado d
               WHERE s.id=v.camion_id AND v.camion_id<>''
               RETURNING s.producto_id
@@ -478,7 +478,7 @@ try {
             registrado AS (
               INSERT INTO movimientos_stock
                 (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
-              SELECT ${movId},${tipo},${pid},${rep},CASE WHEN ${tipo}='devolver_camioneta' THEN -${llenas} ELSE ${llenas} END,-${vacias},-${defectuosas},
+              SELECT ${movId},${tipo},${pid},${rep},CASE WHEN ${tipo}='devolver_camioneta' THEN (0 - (${llenas}::integer)) ELSE ${llenas}::integer END,(0 - (${vacias}::integer)),(0 - (${defectuosas}::integer)),
                 ${tipo==='carga_camioneta'?'Carga de inicio de jornada':tipo==='devolver_camioneta'?'Devolución al depósito':'Recarga desde depósito'},${movId},NOW()
               FROM aplicado
               ON CONFLICT (id) DO NOTHING
