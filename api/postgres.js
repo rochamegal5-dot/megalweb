@@ -27,8 +27,8 @@ export default async function handler(req, res) {
       if (!device && !requireAuth(req,res)) return;
     }
     if (device) {
-      const allowedGet = ['version','productos','repartidores','deposito','stock_camioneta','jornadas'];
-      const allowedWrite = req.method === 'POST' && ['deposito','jornadas','ventas'].includes(table);
+      const allowedGet = ['version','productos','repartidores','deposito','stock_camioneta','jornadas','clientes','ventas','puntos_ruta','configuraciones','gps_locations','cierres'];
+      const allowedWrite = req.method === 'POST' && ['deposito','jornadas','ventas','cierres','puntos_ruta'].includes(table);
       if (req.method === 'GET' && !allowedGet.includes(table)) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
       if (req.method !== 'GET' && !allowedWrite) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
     }
@@ -147,7 +147,7 @@ try {
       if (device) {
         if (table === 'repartidores') rows = rows.filter(x => String(x.id) === String(device.repartidor_id));
         if (table === 'stock_camioneta') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
-        if (table === 'jornadas') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
+        if (table === 'jornadas' || table === 'ventas' || table === 'cierres' || table === 'gps_locations') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
       }
       return res.status(200).json({ data: rows, ok: true });
     }
@@ -191,6 +191,8 @@ try {
       }
       if (device && table === 'jornadas' && String(body.repartidor_id || device.repartidor_id) !== String(device.repartidor_id)) return res.status(403).json({ok:false,error:'Jornada de otro repartidor no permitida.'});
       if (device && table === 'jornadas') body.repartidor_id = String(device.repartidor_id);
+      if (device && table === 'cierres') body.repartidor_id = String(device.repartidor_id);
+      if (device && table === 'puntos_ruta' && !['encontrado','parada_sin_venta'].includes(String(body.tipo||''))) return res.status(403).json({ok:false,error:'Tipo de punto no permitido desde GasTrack.'});
 
       // === DEPOSITO ===
       if (table === 'deposito') {
