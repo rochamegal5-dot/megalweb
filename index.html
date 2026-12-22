@@ -1725,7 +1725,9 @@ async function editarCliente(id){
   let nn = prompt('Nombre:', actual.nombre||''); if(nn===null) return;
   let tt = prompt('Teléfono:', actual.telefono||''); if(tt===null) return;
   let dd = prompt('Dirección:', actual.direccion||''); if(dd===null) return;
-  await fetch('/api/postgres?table=clientes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:actual.id,nombre:nn,telefono:tt,direccion:dd,tipo:actual.tipo||'consumidor_final'})});
+  const respuesta = await fetch('/api/postgres?table=clientes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:actual.id,nombre:nn,telefono:tt,direccion:dd,tipo:actual.tipo||'consumidor_final'})});
+  const resultado = await respuesta.json().catch(()=>({ok:false,error:'No se pudo validar el teléfono.'}));
+  if(!respuesta.ok || resultado.ok===false){ alert(resultado.error || 'No se pudo guardar el cliente.'); return; }
   cargarClientes();
 }
 function exportarClientesCSV(){
