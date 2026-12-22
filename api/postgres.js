@@ -28,6 +28,8 @@ try {
     await sql`CREATE TABLE IF NOT EXISTS ventas (id TEXT PRIMARY KEY, fecha TIMESTAMP DEFAULT NOW(), producto_id TEXT, cliente_nombre TEXT, cantidad INTEGER DEFAULT 1, total DOUBLE PRECISION DEFAULT 0, flete DOUBLE PRECISION DEFAULT 0, pago TEXT DEFAULT 'contado', tipo_cliente TEXT DEFAULT 'consumidor_final', modo TEXT DEFAULT 'mostrador', repartidor_id TEXT, kilos DOUBLE PRECISION DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS productos (id TEXT PRIMARY KEY, nombre TEXT, tipo TEXT DEFAULT 'gas', precio DOUBLE PRECISION DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS clientes (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, direccion TEXT, tipo TEXT DEFAULT 'consumidor_final')`;
+    // Impedir teléfonos duplicados aunque estén escritos con espacios, guiones o símbolos.
+    await sql`CREATE UNIQUE INDEX IF NOT EXISTS clientes_telefono_normalizado_uidx ON clientes ((regexp_replace(telefono, '[^0-9]', '', 'g'))) WHERE telefono IS NOT NULL AND regexp_replace(telefono, '[^0-9]', '', 'g') <> ''`;
     await sql`CREATE TABLE IF NOT EXISTS proveedores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT, rut TEXT, direccion TEXT)`;
     await sql`CREATE TABLE IF NOT EXISTS repartidores (id TEXT PRIMARY KEY, nombre TEXT, telefono TEXT)`;
     await sql`ALTER TABLE repartidores ADD COLUMN IF NOT EXISTS nombre TEXT DEFAULT ''`;
@@ -800,7 +802,30 @@ try {
         return res.status(200).json({ ok: true });
       }
 
-      if (table === 'clientes') { await sql`INSERT INTO clientes (id, nombre, telefono, direccion, tipo) VALUES (${body.id}, ${body.nombre}, ${body.telefono || ''}, ${body.direccion || ''}, ${body.tipo || 'consumidor_final'}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}`; return res.status(200).json({ ok: true }); }
+      if (table === 'clientes') {
+        const telefono = String(body.telefono || '').trim();
+        const telefonoNormalizado = telefono.replace(/[^0-9]/g, '');
+        if (telefono && !telefonoNormalizado) {
+          return res.status(400).json({ok:false,error:'Ingresá un número de teléfono válido.'});
+        }
+        try {
+          if (telefonoNormalizado) {
+            const existente = await sql`SELECT id FROM clientes WHERE regexp_replace(COALESCE(telefono,''), '[^0-9]', '', 'g') = ${telefonoNormalizado} AND id <> ${String(body.id || '')} LIMIT 1`;
+            if (existente.rows.length) {
+              return res.status(409).json({ok:false,error:'Ese número de teléfono ya está registrado. No se guardó el nuevo cliente.'});
+            }
+          }
+          await sql`INSERT INTO clientes (id, nombre, telefono, direccion, tipo)
+            VALUES (${body.id}, ${body.nombre}, ${telefono}, ${body.direccion || ''}, ${body.tipo || 'consumidor_final'})
+            ON CONFLICT (id) DO UPDATE SET nombre=EXCLUDED.nombre, telefono=EXCLUDED.telefono, direccion=EXCLUDED.direccion, tipo=EXCLUDED.tipo`;
+          return res.status(200).json({ok:true});
+        } catch (e) {
+          if (e && e.code === '23505') {
+            return res.status(409).json({ok:false,error:'Ese número de teléfono ya está registrado. No se guardó el nuevo cliente.'});
+          }
+          throw e;
+        }
+      }
       if (table === 'proveedores') { await sql`INSERT INTO proveedores (id, nombre, telefono, rut, direccion) VALUES (${body.id}, ${body.nombre}, ${body.telefono || ''}, ${body.rut || ''}, ${body.direccion || ''}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}`; return res.status(200).json({ ok: true }); }
       if (table === 'repartidores') { await sql`INSERT INTO repartidores (id, nombre, telefono) VALUES (${body.id}, ${body.nombre}, ${body.telefono || ''}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}, telefono=${body.telefono || ''}`; return res.status(200).json({ ok: true }); }
 
