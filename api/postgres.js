@@ -6,14 +6,33 @@ let schemaReady = null;
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
-  // El emisor Android conserva POST GPS; todo el ERP requiere sesión.
-  if (!(String(req.query.table || '').toLowerCase() === 'gps_locations' && req.method === 'POST') && !requireAuth(req, res)) return;
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
+  const isGpsPost = table === 'gps_locations' && req.method === 'POST';
+  const adminSession = isGpsPost ? false : false;
   let sql;
   try {
     const { getSql } = await import("./lib/db.js");
     sql = await getSql();
+    let device = null;
+    if (!isGpsPost) {
+      const authHeader = String(req.headers.authorization || '');
+      const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (rawToken) {
+        const crypto = await import('node:crypto');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const found = await sql`SELECT repartidor_id FROM gastrack_devices WHERE token_hash=${tokenHash} AND active=TRUE LIMIT 1`;
+        device = found.rows[0] || null;
+        if (device) await sql`UPDATE gastrack_devices SET last_seen_at=NOW() WHERE token_hash=${tokenHash} AND active=TRUE`;
+      }
+      if (!device && !requireAuth(req,res)) return;
+    }
+    if (device) {
+      const allowedGet = ['version','productos','repartidores','deposito','stock_camioneta','jornadas'];
+      const allowedWrite = req.method === 'POST' && ['deposito','jornadas','ventas'].includes(table);
+      if (req.method === 'GET' && !allowedGet.includes(table)) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
+      if (req.method !== 'GET' && !allowedWrite) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
+    }
   } catch (e) {
     console.error("MEGAL BRIDGE:", e.message);
     return res.status(503).json({ data: [], ok: false, error: "Base de datos no disponible" });
@@ -279,7 +298,8 @@ try {
         }
         if (body.accion === 'transferir_camioneta') {
           const pid=String(body.producto_id||'');
-          const rep=String(body.repartidor_id||'');
+          const rep=device ? String(device.repartidor_id) : String(body.repartidor_id||'');
+          if (device && body.repartidor_id && String(body.repartidor_id)!==rep) return res.status(403).json({ok:false,error:'El celular solo puede operar con su repartidor vinculado.'});
           const tipo=String(body.tipo_mov||'');
           const llenas=Number(body.llenas)||0;
           const vacias=Number(body.vacias)||0;
