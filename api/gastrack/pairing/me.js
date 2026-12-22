@@ -1,6 +1,9 @@
 import crypto from "node:crypto";
 import { getSql } from "../../lib/db.js";
 export default async function handler(req,res){
+ res.setHeader('Access-Control-Allow-Origin','*');
+ res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');
+ res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');
  res.setHeader("Cache-Control","no-store");
  if(req.method!=="GET") return res.status(405).json({ok:false,error:"Método no permitido"});
  const h=String(req.headers.authorization||"");
