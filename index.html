@@ -1648,8 +1648,9 @@ async function guardarProducto(){
   const stock_minimo=parseInt(document.getElementById('prodStockMin').value)||2;
   const prodIdExistente=document.getElementById('prodId').value.trim();
   if(!codigo) return alert('Código obligatorio');
-  if(precio_venta<=0) return alert('Precio venta debe ser >0');
-  if(precio_compra>precio_venta){ if(!confirm(`Atención: Comprás a $${precio_compra} y vendés a $${precio_venta} (pérdida de $${precio_venta-precio_compra}). ¿Guardar igual?`)) return; }
+  const hayPrecioPorCliente=TIPOS_PRECIO_CLIENTE.some(t=>Number(document.getElementById('prodPrecio_'+t)?.value)>0);
+  if(precio_venta<=0 && !hayPrecioPorCliente) return alert('Ingresá al menos un precio de venta por tipo de cliente.');
+  if(precio_venta>0 && precio_compra>precio_venta){ if(!confirm(`Atención: Comprás a ${precio_compra} y vendés a ${precio_venta} (pérdida de ${precio_venta-precio_compra}). ¿Guardar igual?`)) return; }
   const esEdicion = prodIdExistente !== '';
   const metodo = esEdicion ? 'PUT' : 'POST';
   const url = esEdicion ? API+'?table=productos&id='+encodeURIComponent(codigo) : API+'?table=productos';
