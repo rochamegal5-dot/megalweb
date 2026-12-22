@@ -1929,9 +1929,15 @@ window.cargarTuboEnUso = async function(){
       tuboDiv.innerHTML = '<div style="padding:24px;color:#f59e0b">No hay balance inicial de tubos de 43,5 kg. Registrá primero las unidades reales en Stock local.</div>';
       return;
     }
-    const kilosRest = Math.max(0,Number(tubo.kilos_en_uso ?? tubo.kilos_restantes)||0);
     const llenas = Math.max(0,parseInt(tubo.llenas)||0), vacias = Math.max(0,parseInt(tubo.vacias)||0), enUso = Math.max(0,parseInt(tubo.en_uso)||0);
-    const usado = Math.max(0,43.5-kilosRest);
+    // Los dos campos se mantienen sincronizados en el backend. Si una versión antigua
+    // dejó uno en cero y el otro conserva el saldo, tomar el mayor evita mostrar
+    // falsamente 43,5 kg vendidos. Sin tubo activo, no se informa consumo.
+    const kilosEnUso = Number(tubo.kilos_en_uso);
+    const kilosRestantes = Number(tubo.kilos_restantes);
+    const saldosValidos = [kilosEnUso,kilosRestantes].filter(n=>Number.isFinite(n)&&n>=0&&n<=43.5);
+    const kilosRest = enUso===1 ? Math.max(0,Math.min(43.5,saldosValidos.length?Math.max(...saldosValidos):0)) : 0;
+    const usado = enUso===1 ? Math.max(0,43.5-kilosRest) : 0;
     const porc = Math.max(0,Math.min(100,(kilosRest/43.5*100))).toFixed(1);
     const puedeCambiar = kilosRest <= 6.5 && llenas > 0 && enUso === 1;
     const casiVacio = kilosRest <= 2;
