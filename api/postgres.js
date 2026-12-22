@@ -667,9 +667,13 @@ try {
           if (pidRaw === '11' && tipoPrecio === 'particular_mides') {
             return res.status(400).json({ok:false,error:'La garrafa de 11 kg no está habilitada para Particular MIDES.'});
           }
-          const precioOficial = Number(cfg['precio_' + pidRaw + '_' + tipoPrecio]) || 0;
+          const precioClienteConfigurado = Number(cfg['precio_' + pidRaw + '_' + tipoPrecio]) || 0;
+          const productoBase = (await sql`SELECT precio_venta, precio FROM productos WHERE id=${pidRaw} LIMIT 1`).rows[0];
+          const precioOficial = precioClienteConfigurado > 0
+            ? precioClienteConfigurado
+            : (Number(productoBase?.precio_venta ?? productoBase?.precio) || 0);
           if (precioOficial <= 0) {
-            return res.status(400).json({ok:false,error:'No hay precio configurado para este producto y tipo de cliente en Megalweb.'});
+            return res.status(400).json({ok:false,error:'El producto no tiene precio de venta cargado en Productos.'});
           }
           let fleteOficial = 0;
           const cobraFlete = esApp || String(body.modo || '') === 'domicilio';
