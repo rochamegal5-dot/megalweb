@@ -5,6 +5,7 @@ export default async function handler(req,res){
  res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');
  res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');
  res.setHeader("Cache-Control","no-store");
+ if(req.method==="OPTIONS") return res.status(204).end();
  if(req.method!=="GET") return res.status(405).json({ok:false,error:"Método no permitido"});
  const h=String(req.headers.authorization||"");
  const token=h.startsWith("Bearer ")?h.slice(7).trim():"";
