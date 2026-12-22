@@ -144,6 +144,11 @@ try {
       else if (table === 'notas_credito') rows = (await sql`SELECT * FROM notas_credito ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'terceros') rows = (await sql`SELECT * FROM terceros ORDER BY nombre`).rows;
       else return res.status(404).json({ok:false,error:'Tabla no reconocida: '+table});
+      if (device) {
+        if (table === 'repartidores') rows = rows.filter(x => String(x.id) === String(device.repartidor_id));
+        if (table === 'stock_camioneta') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
+        if (table === 'jornadas') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
+      }
       return res.status(200).json({ data: rows, ok: true });
     }
 
@@ -177,6 +182,15 @@ try {
     }
       if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+      if (device && table === 'deposito' && body.accion !== 'transferir_camioneta') return res.status(403).json({ok:false,error:'Operación no permitida desde GasTrack.'});
+      if (device && table === 'ventas') {
+        if (String(body.origen || body.canal || '') !== 'app' && String(body.canal || '') !== 'reparto') return res.status(403).json({ok:false,error:'El celular solo puede registrar ventas de reparto.'});
+        body.repartidor_id = String(device.repartidor_id);
+        body.origen = 'app';
+        body.canal = 'reparto';
+      }
+      if (device && table === 'jornadas' && String(body.repartidor_id || device.repartidor_id) !== String(device.repartidor_id)) return res.status(403).json({ok:false,error:'Jornada de otro repartidor no permitida.'});
+      if (device && table === 'jornadas') body.repartidor_id = String(device.repartidor_id);
 
       // === DEPOSITO ===
       if (table === 'deposito') {
