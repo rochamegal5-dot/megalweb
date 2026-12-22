@@ -1829,7 +1829,7 @@ window.devolverVaciosTubo45 = async function(repartidorId){
   if(!confirm('¿Confirmás recibir '+cantidad+' tubo(s) vacío(s) de 45 kg en el depósito central?')) return;
   try{
     const api=(typeof API_ERP!=='undefined'?API_ERP:(typeof API!=='undefined'?API:'/api/postgres'));
-    const r=await fetch(api+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'transferir_camioneta',producto_id:'45',repartidor_id:repartidorId,tipo_mov:'devolver_camioneta',llenas:0,vacias:cantidad,defectuosas:0,movimiento_id:'RET45_'+Date.now()})});
+    const r=await fetch(api+'?table=deposito',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'recibir_vacio_tubo45',producto_id:'45',repartidor_id:repartidorId,cantidad,movimiento_id:'RET45_'+Date.now()})});
     const j=await r.json(); if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo registrar la devolución.');
     alert('Se registraron '+cantidad+' tubo(s) vacío(s) en el depósito central.'); await window.cargarStock();
   }catch(e){alert(e.message||'Error al registrar devolución.');}
