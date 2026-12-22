@@ -5,15 +5,36 @@ import { requireAuth } from './lib/auth.js';
 let schemaReady = null;
 // api/postgres.js - UNICO BACKEND - POSTGRES ONLY
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') return res.status(200).end();
-  // El emisor Android conserva POST GPS; todo el ERP requiere sesión.
-  if (!(String(req.query.table || '').toLowerCase() === 'gps_locations' && req.method === 'POST') && !requireAuth(req, res)) return;
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
+  const isGpsPost = table === 'gps_locations' && req.method === 'POST';
   let sql;
+  let device = null;
   try {
     const { getSql } = await import("./lib/db.js");
     sql = await getSql();
+    if (!isGpsPost) {
+      const authHeader = String(req.headers.authorization || '');
+      const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      if (rawToken) {
+        const crypto = await import('node:crypto');
+        const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const found = await sql`SELECT repartidor_id FROM gastrack_devices WHERE token_hash=${tokenHash} AND active=TRUE LIMIT 1`;
+        device = found.rows[0] || null;
+        if (device) await sql`UPDATE gastrack_devices SET last_seen_at=NOW() WHERE token_hash=${tokenHash} AND active=TRUE`;
+      }
+      if (!device && !requireAuth(req,res)) return;
+    }
+    if (device) {
+      const allowedGet = ['version','productos','repartidores','deposito','stock_camioneta','jornadas','clientes','ventas','puntos_ruta','configuraciones','gps_locations','cierres'];
+      const allowedWrite = req.method === 'POST' && ['deposito','jornadas','ventas','cierres','puntos_ruta'].includes(table);
+      if (req.method === 'GET' && !allowedGet.includes(table)) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
+      if (req.method !== 'GET' && !allowedWrite) return res.status(403).json({ok:false,error:'Operación no permitida para GasTrack'});
+    }
   } catch (e) {
     console.error("MEGAL BRIDGE:", e.message);
     return res.status(503).json({ data: [], ok: false, error: "Base de datos no disponible" });
@@ -126,6 +147,11 @@ try {
       else if (table === 'notas_credito') rows = (await sql`SELECT * FROM notas_credito ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'terceros') rows = (await sql`SELECT * FROM terceros ORDER BY nombre`).rows;
       else return res.status(404).json({ok:false,error:'Tabla no reconocida: '+table});
+      if (device) {
+        if (table === 'repartidores') rows = rows.filter(x => String(x.id) === String(device.repartidor_id));
+        if (table === 'stock_camioneta') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
+        if (table === 'jornadas' || table === 'ventas' || table === 'cierres' || table === 'gps_locations') rows = rows.filter(x => String(x.repartidor_id) === String(device.repartidor_id));
+      }
       return res.status(200).json({ data: rows, ok: true });
     }
 
@@ -159,6 +185,17 @@ try {
     }
       if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+      if (device && table === 'deposito' && body.accion !== 'transferir_camioneta') return res.status(403).json({ok:false,error:'Operación no permitida desde GasTrack.'});
+      if (device && table === 'ventas') {
+        if (String(body.origen || body.canal || '') !== 'app' && String(body.canal || '') !== 'reparto') return res.status(403).json({ok:false,error:'El celular solo puede registrar ventas de reparto.'});
+        body.repartidor_id = String(device.repartidor_id);
+        body.origen = 'app';
+        body.canal = 'reparto';
+      }
+      if (device && table === 'jornadas' && String(body.repartidor_id || device.repartidor_id) !== String(device.repartidor_id)) return res.status(403).json({ok:false,error:'Jornada de otro repartidor no permitida.'});
+      if (device && table === 'jornadas') body.repartidor_id = String(device.repartidor_id);
+      if (device && table === 'cierres') body.repartidor_id = String(device.repartidor_id);
+      if (device && table === 'puntos_ruta' && !['encontrado','parada_sin_venta'].includes(String(body.tipo||''))) return res.status(403).json({ok:false,error:'Tipo de punto no permitido desde GasTrack.'});
 
       // === DEPOSITO ===
       if (table === 'deposito') {
@@ -167,37 +204,110 @@ try {
           const rep=String(body.repartidor_id||'');
           if(!ventaId||!rep) return res.status(400).json({ok:false,error:'Falta la venta o el repartidor.'});
           try {
-            const resultado=await sql.begin(async tx=>{
-              const ventas=await tx`SELECT id,producto_id,cantidad,estado_entrega,repartidor_id FROM ventas WHERE id=${ventaId} FOR UPDATE`;
-              const v=ventas.rows[0];
-              if(!v||String(v.producto_id)!=='45') throw new Error('VENTA_NO_VALIDA');
-              if(v.estado_entrega==='cargado') {
-                if(String(v.repartidor_id)===rep) return {duplicada:true};
-                throw new Error('VENTA_YA_CARGADA');
-              }
-              if(v.estado_entrega!=='pendiente_carga') throw new Error('VENTA_NO_PENDIENTE');
-              const cantidad=Number(v.cantidad);
-              if(!Number.isInteger(cantidad)||cantidad<1) throw new Error('CANTIDAD_INVALIDA');
-              const deps=await tx`SELECT producto_id,llenas FROM deposito WHERE producto_id='45' FOR UPDATE`;
-              if(!deps.rows.length||Number(deps.rows[0].llenas||0)<cantidad) throw new Error('STOCK_DEPOSITO_INSUFICIENTE');
-              const camiones=await tx`SELECT id FROM stock_camioneta WHERE repartidor_id=${rep} AND producto_id='45' FOR UPDATE`;
-              if(camiones.rows.length>1) throw new Error('STOCK_CAMIONETA_DUPLICADO');
-              await tx`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantidad} WHERE producto_id='45'`;
-              if(camiones.rows.length===1) {
-                await tx`UPDATE stock_camioneta SET llenas=COALESCE(llenas,0)+${cantidad} WHERE id=${camiones.rows[0].id}`;
-              } else {
-                await tx`INSERT INTO stock_camioneta (id,repartidor_id,producto_id,llenas,vacias,defectuosas) VALUES (${'ST45_'+rep},${rep},'45',${cantidad},0,0)`;
-              }
-              const upd=await tx`UPDATE ventas SET repartidor_id=${rep},estado_entrega='cargado',cargado_en_camioneta_at=NOW() WHERE id=${ventaId} AND estado_entrega='pendiente_carga' RETURNING id`;
-              if(!upd.rows.length) throw new Error('VENTA_CAMBIO_ESTADO');
-              await tx`INSERT INTO movimientos_stock (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha) VALUES (${'MOV_CARGA_'+ventaId},'carga_pedido_45','45',${rep},${cantidad},0,0,${'Carga de venta pendiente '+ventaId},${ventaId},NOW()) ON CONFLICT (id) DO NOTHING`;
-              return {id:ventaId,repartidor_id:rep,cantidad};
-            });
-            return res.status(200).json({ok:true,...resultado});
+            // Una sola sentencia SQL: el adaptador Megal Bridge no implementa
+            // sql.begin. Los bloqueos y todos los cambios quedan en la misma
+            // transacción implícita de PostgreSQL.
+            const resultado=await sql`
+              WITH venta AS MATERIALIZED (
+                SELECT id,producto_id,cantidad,estado_entrega,repartidor_id
+                FROM ventas WHERE id=${ventaId} FOR UPDATE
+              ),
+              deposito_estado AS MATERIALIZED (
+                SELECT producto_id,llenas FROM deposito WHERE producto_id='45' FOR UPDATE
+              ),
+              camiones AS MATERIALIZED (
+                SELECT id FROM stock_camioneta
+                WHERE repartidor_id=${rep} AND producto_id='45'
+                ORDER BY id FOR UPDATE
+              ),
+              camiones_count AS MATERIALIZED (
+                SELECT COUNT(*)::int AS cantidad FROM camiones
+              ),
+              elegible AS MATERIALIZED (
+                SELECT v.id,v.cantidad,c.id AS camion_id
+                FROM venta v
+                JOIN deposito_estado d ON d.producto_id='45'
+                CROSS JOIN camiones_count cc
+                LEFT JOIN camiones c ON TRUE
+                WHERE v.producto_id='45'
+                  AND v.estado_entrega='pendiente_carga'
+                  AND v.cantidad>=1
+                  AND COALESCE(d.llenas,0)>=v.cantidad
+                  AND cc.cantidad<=1
+                  AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id='MOV_CARGA_' || v.id)
+              ),
+              deposito_actualizado AS (
+                UPDATE deposito d
+                SET llenas=COALESCE(d.llenas,0)-e.cantidad
+                FROM elegible e
+                WHERE d.producto_id='45'
+                RETURNING d.producto_id
+              ),
+              camion_actualizado AS (
+                UPDATE stock_camioneta s
+                SET llenas=COALESCE(s.llenas,0)+e.cantidad
+                FROM elegible e CROSS JOIN deposito_actualizado d
+                WHERE s.id=e.camion_id
+                RETURNING s.id
+              ),
+              camion_insertado AS (
+                INSERT INTO stock_camioneta (id,repartidor_id,producto_id,llenas,vacias,defectuosas)
+                SELECT 'ST45_' || ${rep} || '_' || e.id,${rep},'45',e.cantidad,0,0
+                FROM elegible e CROSS JOIN deposito_actualizado d
+                WHERE e.camion_id IS NULL
+                RETURNING id
+              ),
+              venta_actualizada AS (
+                UPDATE ventas v
+                SET repartidor_id=${rep},estado_entrega='cargado',cargado_en_camioneta_at=NOW()
+                FROM elegible e
+                WHERE v.id=e.id
+                  AND EXISTS (SELECT 1 FROM deposito_actualizado)
+                  AND (EXISTS (SELECT 1 FROM camion_actualizado) OR EXISTS (SELECT 1 FROM camion_insertado))
+                RETURNING v.id
+              ),
+              movimiento AS (
+                INSERT INTO movimientos_stock
+                  (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+                SELECT 'MOV_CARGA_' || v.id,'carga_pedido_45','45',${rep},v.cantidad,0,0,
+                       'Carga de venta pendiente ' || v.id,v.id,NOW()
+                FROM venta_actualizada u
+                JOIN venta v ON v.id=u.id
+                ON CONFLICT (id) DO NOTHING
+                RETURNING id
+              )
+              SELECT
+                CASE
+                  WHEN EXISTS (SELECT 1 FROM movimiento) THEN 'ok'
+                  WHEN EXISTS (SELECT 1 FROM venta WHERE estado_entrega='cargado' AND repartidor_id=${rep}) THEN 'duplicada'
+                  WHEN EXISTS (SELECT 1 FROM venta WHERE estado_entrega='cargado') THEN 'ya_cargada'
+                  WHEN NOT EXISTS (SELECT 1 FROM venta) THEN 'no_encontrada'
+                  WHEN EXISTS (SELECT 1 FROM venta WHERE producto_id<>'45') THEN 'no_valida'
+                  WHEN EXISTS (SELECT 1 FROM venta WHERE estado_entrega<>'pendiente_carga') THEN 'no_pendiente'
+                  WHEN NOT EXISTS (SELECT 1 FROM deposito_estado)
+                    OR COALESCE((SELECT llenas FROM deposito_estado),0)<COALESCE((SELECT cantidad FROM venta),0) THEN 'sin_stock'
+                  WHEN (SELECT cantidad FROM camiones_count)>1 THEN 'stock_duplicado'
+                  WHEN EXISTS (SELECT 1 FROM movimientos_stock WHERE id='MOV_CARGA_' || ${ventaId}) THEN 'movimiento_existente'
+                  ELSE 'no_procesada'
+                END AS estado,
+                (SELECT cantidad FROM venta LIMIT 1) AS cantidad
+            `;
+            const estado=resultado.rows[0]?.estado;
+            if(estado==='ok') return res.status(200).json({ok:true,id:ventaId,repartidor_id:rep,cantidad:Number(resultado.rows[0].cantidad)});
+            if(estado==='duplicada') return res.status(200).json({ok:true,duplicada:true});
+            const mensajes={
+              no_encontrada:'No se encontró la venta indicada.',
+              no_valida:'La venta no corresponde a un tubo de 45 kg.',
+              ya_cargada:'Esta venta ya fue cargada a otro repartidor.',
+              no_pendiente:'La venta no está pendiente de carga.',
+              sin_stock:'No hay suficientes tubos llenos en el depósito central.',
+              stock_duplicado:'Hay registros duplicados de tubo 45 kg para esa camioneta.',
+              movimiento_existente:'La venta ya tiene un movimiento de carga registrado; revisá el stock antes de reintentar.'
+            };
+            return res.status(409).json({ok:false,error:mensajes[estado]||'No se pudo cargar el tubo a la camioneta.'});
           } catch(e) {
-            const mensajes={VENTA_NO_VALIDA:'No se encontró una venta válida de tubo de 45 kg.',VENTA_YA_CARGADA:'Esta venta ya fue cargada a otro repartidor.',VENTA_NO_PENDIENTE:'La venta no está pendiente de carga.',CANTIDAD_INVALIDA:'La cantidad de la venta no es válida.',STOCK_DEPOSITO_INSUFICIENTE:'No hay suficientes tubos llenos en el depósito central.',STOCK_CAMIONETA_DUPLICADO:'Hay registros duplicados de tubo 45 kg para esa camioneta.',VENTA_CAMBIO_ESTADO:'La venta cambió de estado. Actualizá la pantalla.'};
-            const msg=mensajes[e.message]||'No se pudo cargar el tubo a la camioneta.';
-            return res.status(409).json({ok:false,error:msg});
+            console.error('CARGA VENTA TUBO 45:',e);
+            return res.status(409).json({ok:false,error:'No se pudo completar la carga del tubo de 45 kg.'});
           }
         }
         if (body.accion === 'recibir_vacio_tubo45') {
@@ -279,7 +389,8 @@ try {
         }
         if (body.accion === 'transferir_camioneta') {
           const pid=String(body.producto_id||'');
-          const rep=String(body.repartidor_id||'');
+          const rep=device ? String(device.repartidor_id) : String(body.repartidor_id||'');
+          if (device && body.repartidor_id && String(body.repartidor_id)!==rep) return res.status(403).json({ok:false,error:'El celular solo puede operar con su repartidor vinculado.'});
           const tipo=String(body.tipo_mov||'');
           const llenas=Number(body.llenas)||0;
           const vacias=Number(body.vacias)||0;

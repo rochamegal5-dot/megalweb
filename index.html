@@ -1400,6 +1400,8 @@ async function cargarRepartidores(){
     const j = await r.json();
     console.log('REPARTIDORES cargados:', j);
     repCache = j.data || [];
+    let vinculados = {};
+    try { const vr=await fetch('/api/gastrack/pairing/status',{cache:'no-store'}); const vj=await vr.json(); if(vr.ok&&vj.ok) (vj.data||[]).forEach(x=>vinculados[String(x.repartidor_id)]=x); } catch(e) {}
     const tbody = document.getElementById('tablaRepartidores');
     const sel = document.getElementById('selRepartidor');
     const histSel = document.getElementById('histRepartidorId');
@@ -1412,7 +1414,7 @@ async function cargarRepartidores(){
         <tr>
           <td style="padding:8px;border:1px solid #1f2937">${rep.nombre}</td>
           <td style="padding:8px;border:1px solid #1f2937">${rep.telefono||'-'}</td>
-          <td style="padding:8px;border:1px solid #1f2937"><button onclick="editarRepartidor('${rep.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px;margin-right:4px">Editar</button><button onclick="eliminarRepartidor('${rep.id}')" style="background:#ef4444;color:white;padding:4px 8px;border:none;border-radius:4px">Borrar</button></td>
+          <td style="padding:8px;border:1px solid #1f2937"><div style="font-size:11px;margin-bottom:5px;color:${vinculados[String(rep.id)]?'#16a34a':'#94a3b8'}">${vinculados[String(rep.id)]?'Celular vinculado':'Sin celular vinculado'}</div><button onclick="autorizarCelularGasTrack('${rep.id}','${String(rep.nombre).replace(/'/g, '&#39;')}')" style="background:#2563eb;color:white;padding:4px 8px;border:none;border-radius:4px;margin:2px">Autorizar celular</button><button onclick="revocarCelularGasTrack('${rep.id}')" style="background:#b45309;color:white;padding:4px 8px;border:none;border-radius:4px;margin:2px" ${vinculados[String(rep.id)]?'':'disabled'}>Revocar</button><button onclick="editarRepartidor('${rep.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px;margin:2px">Editar</button><button onclick="eliminarRepartidor('${rep.id}')" style="background:#ef4444;color:white;padding:4px 8px;border:none;border-radius:4px;margin:2px">Borrar</button></td>
         </tr>`).join('');
     }
     const options = '<option value="">-- Todos --</option>' + repCache.map(rep => `<option value="${rep.id}">${rep.nombre}</option>`).join('');
@@ -1468,6 +1470,23 @@ async function eliminarRepartidor(id){
     console.log('Borrar repartidor:', r.status, txt);
     await cargarRepartidores();
   }catch(e){ alert(e.message); }
+}
+
+async function autorizarCelularGasTrack(id,nombre){
+  if(!confirm('Generar un código de un solo uso para vincular el celular de '+nombre+'? El código vence en 10 minutos.')) return;
+  try{
+    const r=await fetch('/api/gastrack/pairing/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repartidor_id:String(id)})});
+    const j=await r.json(); if(!r.ok||!j.ok) throw new Error(j.error||'No se pudo generar el código');
+    alert('Código de vinculación para '+nombre+':\n\n'+j.code+'\n\nIngresalo una sola vez en la APK. Vence en 10 minutos. No lo compartas.');
+  }catch(e){alert('Error: '+e.message);}
+}
+async function revocarCelularGasTrack(id){
+  if(!confirm('¿Revocar el celular vinculado a este repartidor? El teléfono dejará de operar.')) return;
+  try{
+    const r=await fetch('/api/gastrack/pairing/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repartidor_id:String(id)})});
+    const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'No se pudo revocar');
+    alert('Autorización revocada.');await cargarRepartidores();
+  }catch(e){alert('Error: '+e.message);}
 }
 // --- PRODUCTOS ---
 let productosCacheFiltrado = [];
