@@ -2284,7 +2284,9 @@ window.actualizarReglaFlete = function(){
     flete=clave ? Number(fletesVentaCache[clave]||0) : 0;
   }
   fleteInput.value=flete; fleteInput.disabled=true; fleteInput.style.background='#111827';
-  if(info) info.textContent=String(tipo).startsWith('comercio')?'Comercio = $0 (sin flete)':(modo==='retira'?'Retira en local = $0':('Flete automático = 
+  if(info) info.textContent=String(tipo).startsWith('comercio')?'Comercio sin flete':(modo==='retira'?'Retira en local = 0':('Flete automático = '+String.fromCharCode(36)+flete));
+  calcularTotalMostrador();
+};
 window.actualizarOperacionMostrador = function(){
   const tipo=document.getElementById('ventaTipoOperacion')?.value||'solo_gas';
   const precio=document.getElementById('vmPrecio');
