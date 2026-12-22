@@ -658,7 +658,7 @@ try {
 
         // Precios y fletes oficiales: el servidor calcula el importe, no confía
         // en valores enviados por el navegador o por el teléfono.
-        if (['11','13','45'].includes(pidRaw) && tipoParaGuardar !== 'cambio_falla') {
+        if (['11','13','45'].includes(pidRaw) && !['cambio_falla','solo_envase_vacio'].includes(tipoParaGuardar)) {
           const cfgRows = (await sql`SELECT clave, valor FROM configuraciones WHERE clave LIKE 'precio_%' OR clave LIKE 'flete_%'`).rows;
           const cfg = Object.fromEntries(cfgRows.map(x => [String(x.clave), Number(x.valor) || 0]));
           const tipoClienteRaw = String(body.tipo_cliente || 'consumidor_final');
