@@ -2275,8 +2275,10 @@ window.actualizarReglaFlete = function(){
   const precioInput=document.getElementById('vmPrecio');
   const tipoPrecio=tipo==='consumidor_final'?'particular':(tipo==='mides'?'particular_mides':tipo);
   const precio=precioCliente(prodId,tipoPrecio);
-  if(precioInput){precioInput.value=precio;precioInput.disabled=true;precioInput.style.background='#111827';}
+  const invalido11Mides=String(prodId)==='11'&&tipo==='mides';
+  if(precioInput){precioInput.value=invalido11Mides?0:precio;precioInput.disabled=true;precioInput.style.background='#111827';}
   if(!fleteInput) return;
+  if(invalido11Mides){fleteInput.value=0;fleteInput.disabled=true;const msg=document.getElementById('vmFleteInfo');if(msg)msg.textContent='11 kg no está habilitado para Particular MIDES.';calcularTotalMostrador();return;}
   let flete=0,clave='';
   if(modo==='domicilio' && !String(tipo).startsWith('comercio')){
     if(String(prodId)==='11' && tipo==='consumidor_final') clave='flete_11_particular';
@@ -2461,6 +2463,7 @@ window.guardarVentaMostrador = async function(){
     const flete = parseFloat(document.getElementById('vmFlete')?.value) || 0;
     const cliente = document.getElementById('vmCliente')?.value || 'Mostrador';
     if(!prodId) return alert('Seleccioná producto');
+    if(String(prodId)==='11'&&getTipoCliente()==='mides') return alert('La garrafa de 11 kg no está habilitada para Particular MIDES.');
 
     const id = 'V_' + Date.now();
     const ahora = new Date();
