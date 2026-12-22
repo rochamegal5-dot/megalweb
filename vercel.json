@@ -1,8 +1,25 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/api/gps", "destination": "/api/gps.js" },
-    { "source": "/api/:path*", "destination": "/api/:path*" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/api/gps",
+      "destination": "/api/gps.js"
+    },
+    {
+      "source": "/api/auth/:action",
+      "destination": "/api/auth?action=:action"
+    },
+    {
+      "source": "/api/gastrack/pairing/:action",
+      "destination": "/api/pairing?action=:action"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }
