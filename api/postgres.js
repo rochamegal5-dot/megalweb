@@ -9,12 +9,11 @@ export default async function handler(req, res) {
   const table = (req.query.table || '').toLowerCase();
   const id = req.query.id;
   const isGpsPost = table === 'gps_locations' && req.method === 'POST';
-  const adminSession = isGpsPost ? false : false;
   let sql;
+  let device = null;
   try {
     const { getSql } = await import("./lib/db.js");
     sql = await getSql();
-    let device = null;
     if (!isGpsPost) {
       const authHeader = String(req.headers.authorization || '');
       const rawToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
