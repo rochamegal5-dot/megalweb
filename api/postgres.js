@@ -656,6 +656,32 @@ try {
         let totalRegistro = parseFloat(body.total) || 0;
         let fleteRegistro = parseFloat(body.flete) || 0;
 
+        // Precios y fletes oficiales: el servidor calcula el importe, no confía
+        // en valores enviados por el navegador o por el teléfono.
+        if (['11','13','45'].includes(pidRaw) && !['cambio_falla','solo_envase_vacio'].includes(tipoParaGuardar)) {
+          const cfgRows = (await sql`SELECT clave, valor FROM configuraciones WHERE clave LIKE 'precio_%' OR clave LIKE 'flete_%'`).rows;
+          const cfg = Object.fromEntries(cfgRows.map(x => [String(x.clave), Number(x.valor) || 0]));
+          const tipoClienteRaw = String(body.tipo_cliente || 'consumidor_final');
+          const tipoPrecio = tipoClienteRaw === 'consumidor_final' ? 'particular'
+            : tipoClienteRaw === 'mides' ? 'particular_mides' : tipoClienteRaw;
+          if (pidRaw === '11' && tipoPrecio === 'particular_mides') {
+            return res.status(400).json({ok:false,error:'La garrafa de 11 kg no está habilitada para Particular MIDES.'});
+          }
+          const precioOficial = Number(cfg['precio_' + pidRaw + '_' + tipoPrecio]) || 0;
+          if (precioOficial <= 0) {
+            return res.status(400).json({ok:false,error:'No hay precio configurado para este producto y tipo de cliente en Megalweb.'});
+          }
+          let fleteOficial = 0;
+          const cobraFlete = esApp || String(body.modo || '') === 'domicilio';
+          const leerFlete = (clave, defecto) => Object.prototype.hasOwnProperty.call(cfg,clave) ? (Number(cfg[clave])||0) : defecto;
+          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '11') fleteOficial = leerFlete('flete_11_particular',151);
+          if (cobraFlete && tipoPrecio === 'particular' && pidRaw === '13') fleteOficial = leerFlete('flete_13_particular',154);
+          if (cobraFlete && tipoPrecio === 'particular_mides' && pidRaw === '13') fleteOficial = leerFlete('flete_13_particular_mides',152);
+          const recargoTarjeta = pagoParaGuardar === 'tarjeta_credito' ? 100 * cantParaGuardar : 0;
+          totalRegistro = precioOficial * cantParaGuardar + fleteOficial + recargoTarjeta;
+          fleteRegistro = fleteOficial;
+        }
+
         if (esFracc) {
           if (!Number.isFinite(kilosVend) || kilosVend < 1 || kilosVend > 3) {
             return res.status(400).json({ok:false,error:'La recarga fraccionada debe ser de 1 a 3 kg.'});

@@ -222,6 +222,18 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     </div>
   </div>
 
+  <div class="card" style="margin-top:12px;border:1px solid #0ea5e9">
+    <h4 style="margin:0 0 8px;color:#38bdf8">🚚 Fletes automáticos (editables)</h4>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">
+      <label>11 kg Particular $<input id="flete11Particular" type="number" min="0" step="1" style="width:100%;padding:8px;background:#0f172a;color:white;border:1px solid #334155;border-radius:6px"></label>
+      <label>13 kg Particular $<input id="flete13Particular" type="number" min="0" step="1" style="width:100%;padding:8px;background:#0f172a;color:white;border:1px solid #334155;border-radius:6px"></label>
+      <label>13 kg Particular MIDES $<input id="flete13Mides" type="number" min="0" step="1" style="width:100%;padding:8px;background:#0f172a;color:white;border:1px solid #334155;border-radius:6px"></label>
+    </div>
+    <p style="font-size:11px;color:#94a3b8;margin:8px 0">Comercio, Comercio Especial y Comercio MIDES: siempre $0. El 11 kg MIDES no está permitido.</p>
+    <button onclick="guardarFletesVenta()" style="background:#0ea5e9;color:white;padding:8px 14px;border:0;border-radius:6px;font-weight:bold">Guardar fletes</button>
+    <span id="estadoFletesVenta" style="font-size:12px;margin-left:8px"></span>
+  </div>
+
   <div class="card">
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <input type="text" id="buscarProducto" oninput="filtrarProductos()" placeholder="Buscar código o nombre..." style="flex:1;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:8px;color:white">
@@ -263,6 +275,17 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
       </div>
     </div>
 
+    <div style="background:#0f172a;padding:12px;border:1px solid #0ea5e9;border-radius:8px;margin:12px 0">
+      <b style="color:#38bdf8">Precios de venta por tipo de cliente</b>
+      <p style="font-size:10px;color:#94a3b8;margin:4px 0 8px">Cada importe se guarda asociado a este producto. Para 11 kg, Particular MIDES no se utiliza.</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <label style="font-size:11px">Particular $<input id="prodPrecio_particular" type="number" min="0" step="1" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:white"></label>
+        <label style="font-size:11px">Particular MIDES $<input id="prodPrecio_particular_mides" type="number" min="0" step="1" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:white"></label>
+        <label style="font-size:11px">Comercio $<input id="prodPrecio_comercio" type="number" min="0" step="1" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:white"></label>
+        <label style="font-size:11px">Comercio Especial $<input id="prodPrecio_comercio_especial" type="number" min="0" step="1" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:white"></label>
+        <label style="font-size:11px">Comercio MIDES $<input id="prodPrecio_comercio_mides" type="number" min="0" step="1" style="width:100%;padding:8px;background:#1e293b;border:1px solid #334155;border-radius:6px;color:white"></label>
+      </div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
       <div><label style="font-size:11px">Proveedor</label><select id="prodProveedor" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"><option value="">-- Sin proveedor --</option></select></div>
       <div><label style="font-size:11px">Stock Mínimo</label><input type="number" id="prodStockMin" min="0" value="2" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
@@ -1490,12 +1513,50 @@ async function revocarCelularGasTrack(id){
 }
 // --- PRODUCTOS ---
 let productosCacheFiltrado = [];
+let preciosPorClienteCache = {};
+let fletesVentaCache = { flete_11_particular:151, flete_13_particular:154, flete_13_particular_mides:152 };
+const TIPOS_PRECIO_CLIENTE = ['particular','particular_mides','comercio','comercio_especial','comercio_mides'];
+function clavePrecioCliente(productoId,tipo){ return 'precio_'+String(productoId)+'_'+String(tipo); }
+function precioCliente(productoId,tipo){
+  const v=preciosPorClienteCache[clavePrecioCliente(productoId,tipo)];
+  return v===undefined || v===null || v==='' ? 0 : (Number(v)||0);
+}
+async function guardarConfiguracionVenta(clave,valor){
+  const resp=await fetch(API+'?table=configuraciones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:clave,clave,valor:String(valor)})});
+  const j=await resp.json().catch(()=>({}));
+  if(!resp.ok||j.ok===false) throw new Error(j.error||'No se pudo guardar la configuración '+clave);
+}
+async function cargarConfiguracionesVenta(){
+  const r=await fetch(API+'?table=configuraciones&_t='+Date.now(),{cache:'no-store'});
+  if(!r.ok) throw new Error('No se pudieron leer los precios y fletes.');
+  const j=await r.json(); const rows=j.data||[];
+  preciosPorClienteCache={}; fletesVentaCache={flete_11_particular:151,flete_13_particular:154,flete_13_particular_mides:152};
+  rows.forEach(x=>{
+    if(String(x.clave||'').startsWith('precio_')) preciosPorClienteCache[x.clave]=x.valor;
+    if(Object.prototype.hasOwnProperty.call(fletesVentaCache,x.clave)) fletesVentaCache[x.clave]=Number(x.valor)||0;
+  });
+  const f11=document.getElementById('flete11Particular'),f13=document.getElementById('flete13Particular'),fm=document.getElementById('flete13Mides');
+  if(f11) f11.value=fletesVentaCache.flete_11_particular;
+  if(f13) f13.value=fletesVentaCache.flete_13_particular;
+  if(fm) fm.value=fletesVentaCache.flete_13_particular_mides;
+}
+async function guardarFletesVenta(){
+  try{
+    const vals={flete_11_particular:document.getElementById('flete11Particular').value,flete_13_particular:document.getElementById('flete13Particular').value,flete_13_particular_mides:document.getElementById('flete13Mides').value};
+    for(const [k,v] of Object.entries(vals)){if(v===''||!Number.isFinite(Number(v))||Number(v)<0) throw new Error('Ingresá importes de flete válidos.');}
+    for(const [k,v] of Object.entries(vals)) await guardarConfiguracionVenta(k,v);
+    await cargarConfiguracionesVenta();
+    const e=document.getElementById('estadoFletesVenta'); if(e) e.textContent='Fletes guardados correctamente.';
+    actualizarReglaFlete();
+  }catch(e){alert('Error al guardar fletes: '+e.message);}
+}
 
 async function cargarProductosCatalogo(){ 
   try{ 
     const r=await fetch(API+'?table=productos&_t='+Date.now(),{cache:'no-store'}); 
     const j=await r.json(); 
-    productosCache=j.data||[]; 
+    productosCache=j.data||[];
+    await cargarConfiguracionesVenta();
     productosCacheFiltrado=[...productosCache];
     renderProductosTabla(productosCache);
     const selVenta=document.getElementById('ventaProducto'); 
@@ -1550,6 +1611,8 @@ function abrirModalProducto(){
   document.getElementById('prodCodigo').value=''; 
   document.getElementById('prodNombre').value=''; 
   document.getElementById('prodTipo').value='gas';
+  const mides11=document.getElementById('prodPrecio_particular_mides'); if(mides11) mides11.disabled=false;
+  TIPOS_PRECIO_CLIENTE.forEach(t=>{const el=document.getElementById('prodPrecio_'+t);if(el)el.value='';});
   document.getElementById('prodCompra').value=''; 
   document.getElementById('prodVenta').value='';
   document.getElementById('prodProveedor').value='';
@@ -1567,6 +1630,8 @@ function editarProducto(id){
   document.getElementById('prodTipo').value=p.tipo||'gas';
   document.getElementById('prodCompra').value=p.precio_compra||0;
   document.getElementById('prodVenta').value=p.precio_venta||0;
+  TIPOS_PRECIO_CLIENTE.forEach(t=>{const el=document.getElementById('prodPrecio_'+t);if(el)el.value=preciosPorClienteCache[clavePrecioCliente(p.id,t)]??'';});
+  const mides11=document.getElementById('prodPrecio_particular_mides'); if(mides11) mides11.disabled=String(p.id)==='11';
   document.getElementById('prodProveedor').value=p.proveedor_id||'';
   document.getElementById('prodStockMin').value=p.stock_minimo||2;
   calcularGananciaProd();
@@ -1583,13 +1648,22 @@ async function guardarProducto(){
   const stock_minimo=parseInt(document.getElementById('prodStockMin').value)||2;
   const prodIdExistente=document.getElementById('prodId').value.trim();
   if(!codigo) return alert('Código obligatorio');
-  if(precio_venta<=0) return alert('Precio venta debe ser >0');
-  if(precio_compra>precio_venta){ if(!confirm(`Atención: Comprás a $${precio_compra} y vendés a $${precio_venta} (pérdida de $${precio_venta-precio_compra}). ¿Guardar igual?`)) return; }
+  const hayPrecioPorCliente=TIPOS_PRECIO_CLIENTE.some(t=>Number(document.getElementById('prodPrecio_'+t)?.value)>0);
+  if(precio_venta<=0 && !hayPrecioPorCliente) return alert('Ingresá al menos un precio de venta por tipo de cliente.');
+  if(precio_venta>0 && precio_compra>precio_venta){ if(!confirm('Atención: el precio de compra supera al precio base de venta. ¿Guardar igual?')) return; }
   const esEdicion = prodIdExistente !== '';
   const metodo = esEdicion ? 'PUT' : 'POST';
   const url = esEdicion ? API+'?table=productos&id='+encodeURIComponent(codigo) : API+'?table=productos';
   const resp = await fetch(url,{method:metodo, headers:{'Content-Type':'application/json'}, body:JSON.stringify({id:codigo, nombre, tipo, precio_compra, precio_venta, precio:precio_venta, proveedor_id, stock_minimo})}); 
   if(!resp.ok){ alert('No se pudo guardar. Reintentá.'); return; }
+  try{
+    for(const tipoCliente of TIPOS_PRECIO_CLIENTE){
+      const el=document.getElementById('prodPrecio_'+tipoCliente);
+      const valor=(String(codigo)==='11' && tipoCliente==='particular_mides') ? 0 : (el?.value||0);
+      if(!Number.isFinite(Number(valor))||Number(valor)<0) throw new Error('Precio inválido para '+tipoCliente);
+      await guardarConfiguracionVenta(clavePrecioCliente(codigo,tipoCliente),valor);
+    }
+  }catch(e){alert('El producto se guardó, pero hubo un problema guardando los precios por cliente: '+e.message);return;}
 
   // 1. Cerrar modal
   cerrarModalProducto();
@@ -2197,18 +2271,31 @@ window.actualizarReglaFlete = function(){
   }
   const tipo=getTipoCliente(); const modo=getModoVenta();
   const fleteInput=document.getElementById('vmFlete'); const info=document.getElementById('vmFleteInfo');
-  if(!fleteInput) return;
-  if(modo==='retira'){
-    fleteInput.value=0; fleteInput.disabled=true; fleteInput.style.background='#111827';
-    if(info) info.textContent='Retira en local = $0 BLOQUEADO';
-  } else if(String(tipo).includes('comercio')){
-    fleteInput.value=0; fleteInput.disabled=true; fleteInput.style.background='#111827';
-    if(info) info.textContent='Comercio = $0 BLOQUEADO';
-  } else {
-    fleteInput.disabled=false; fleteInput.style.background='#0f172a';
-    if(parseInt(fleteInput.value)===0) fleteInput.value=150;
-    if(info) info.textContent='Domicilio = $150 (editable)';
+  if(operacion==='solo_envase_vacio'){
+    const precio=document.getElementById('vmPrecio');
+    const opt=document.getElementById('vmProducto')?.selectedOptions?.[0];
+    if(precio){precio.disabled=false;if(Number(precio.value)===0)precio.value=opt?.dataset?.precio||0;}
+    if(fleteInput){fleteInput.value=0;fleteInput.disabled=true;}
+    if(info)info.textContent='Solo envase vacío: sin flete.';
+    calcularTotalMostrador();return;
   }
+  const prodId=document.getElementById('vmProducto')?.value||'';
+  const precioInput=document.getElementById('vmPrecio');
+  const tipoPrecio=tipo==='consumidor_final'?'particular':(tipo==='mides'?'particular_mides':tipo);
+  const precio=precioCliente(prodId,tipoPrecio);
+  const invalido11Mides=String(prodId)==='11'&&tipo==='mides';
+  if(precioInput){precioInput.value=invalido11Mides?0:precio;precioInput.disabled=true;precioInput.style.background='#111827';}
+  if(!fleteInput) return;
+  if(invalido11Mides){fleteInput.value=0;fleteInput.disabled=true;const msg=document.getElementById('vmFleteInfo');if(msg)msg.textContent='11 kg no está habilitado para Particular MIDES.';calcularTotalMostrador();return;}
+  let flete=0,clave='';
+  if(modo==='domicilio' && !String(tipo).startsWith('comercio')){
+    if(String(prodId)==='11' && tipo==='consumidor_final') clave='flete_11_particular';
+    if(String(prodId)==='13' && tipo==='consumidor_final') clave='flete_13_particular';
+    if(String(prodId)==='13' && tipo==='mides') clave='flete_13_particular_mides';
+    flete=clave ? Number(fletesVentaCache[clave]||0) : 0;
+  }
+  fleteInput.value=flete; fleteInput.disabled=true; fleteInput.style.background='#111827';
+  if(info) info.textContent=String(tipo).startsWith('comercio')?'Comercio sin flete':(modo==='retira'?'Retira en local = 0':('Flete automático = '+String.fromCharCode(36)+flete));
   calcularTotalMostrador();
 };
 window.actualizarOperacionMostrador = function(){
@@ -2249,8 +2336,7 @@ window.cargarProductosParaVentas = async function(){
       const id=String(p.id||p.codigo);
       if(id==='43.5'||id.toLowerCase().includes('fracc')) return;
       const precio=Number(p.precio_venta||p.precio||p.venta||0);
-      if(!Number.isFinite(precio)||precio<=0) return;
-      const kg=Number(p.kg||p.kilos||(id==='11'?11:id==='13'?13:id==='45'?45:0));
+        const kg=Number(p.kg||p.kilos||(id==='11'?11:id==='13'?13:id==='45'?45:0));
       lista.push({id,nombre:p.nombre||p.name||id,precio_venta:precio,kg});
     });
     if(Number.isFinite(precioKg)&&precioKg>0){
@@ -2259,12 +2345,13 @@ window.cargarProductosParaVentas = async function(){
     window.productosCache=lista;
     sel.innerHTML='<option value="">'+(lista.length?'-- Seleccione --':'Primero ingresá productos y precios en el catálogo')+'</option>'+lista.map(p=>'<option value="'+p.id+'" data-precio="'+p.precio_venta+'">'+p.id+' - '+p.nombre+' ($'+p.precio_venta+')</option>').join('');
     sel.onchange=function(){
-      const opt=this.selectedOptions[0];
-      const inp=document.getElementById('vmPrecio');
-      if(inp) inp.value=opt?.dataset?.precio||0;
       if(typeof actualizarOperacionMostrador==='function') actualizarOperacionMostrador();
       else calcularTotalMostrador();
     };
+    const tipoSel=document.getElementById('vmTipoCliente');
+    if(tipoSel) tipoSel.onchange=actualizarReglaFlete;
+    await cargarConfiguracionesVenta();
+    actualizarReglaFlete();
   }catch(e){
     console.error('Error leyendo catálogo de productos:',e);
     window.productosCache=[];
@@ -2384,6 +2471,7 @@ window.guardarVentaMostrador = async function(){
     const flete = parseFloat(document.getElementById('vmFlete')?.value) || 0;
     const cliente = document.getElementById('vmCliente')?.value || 'Mostrador';
     if(!prodId) return alert('Seleccioná producto');
+    if(String(prodId)==='11'&&getTipoCliente()==='mides') return alert('La garrafa de 11 kg no está habilitada para Particular MIDES.');
 
     const id = 'V_' + Date.now();
     const ahora = new Date();
