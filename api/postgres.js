@@ -37,6 +37,8 @@ try {
     await sql`CREATE TABLE IF NOT EXISTS finanzas (id SERIAL PRIMARY KEY, fecha DATE DEFAULT CURRENT_DATE, tipo TEXT, categoria TEXT, descripcion TEXT, monto DOUBLE PRECISION DEFAULT 0, metodo_pago TEXT DEFAULT 'contado')`;
     await sql`ALTER TABLE deposito ADD COLUMN IF NOT EXISTS kilos_restantes DOUBLE PRECISION DEFAULT 0`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS kilos DOUBLE PRECISION DEFAULT 0`;
+    await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS estado_entrega TEXT DEFAULT 'no_aplica'`;
+    await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS cargado_en_camioneta_at TIMESTAMP`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS repartidor_id TEXT DEFAULT ''`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS tipo_cliente TEXT DEFAULT 'consumidor_final'`;
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS modo TEXT DEFAULT 'mostrador'`;
@@ -160,6 +162,44 @@ try {
 
       // === DEPOSITO ===
       if (table === 'deposito') {
+        if (body.accion === 'cargar_venta_tubo45') {
+          const ventaId=String(body.venta_id||'');
+          const rep=String(body.repartidor_id||'');
+          if(!ventaId||!rep) return res.status(400).json({ok:false,error:'Falta la venta o el repartidor.'});
+          try {
+            const resultado=await sql.begin(async tx=>{
+              const ventas=await tx`SELECT id,producto_id,cantidad,estado_entrega,repartidor_id FROM ventas WHERE id=${ventaId} FOR UPDATE`;
+              const v=ventas.rows[0];
+              if(!v||String(v.producto_id)!=='45') throw new Error('VENTA_NO_VALIDA');
+              if(v.estado_entrega==='cargado') {
+                if(String(v.repartidor_id)===rep) return {duplicada:true};
+                throw new Error('VENTA_YA_CARGADA');
+              }
+              if(v.estado_entrega!=='pendiente_carga') throw new Error('VENTA_NO_PENDIENTE');
+              const cantidad=Number(v.cantidad);
+              if(!Number.isInteger(cantidad)||cantidad<1) throw new Error('CANTIDAD_INVALIDA');
+              const deps=await tx`SELECT producto_id,llenas FROM deposito WHERE producto_id='45' FOR UPDATE`;
+              if(!deps.rows.length||Number(deps.rows[0].llenas||0)<cantidad) throw new Error('STOCK_DEPOSITO_INSUFICIENTE');
+              const camiones=await tx`SELECT id FROM stock_camioneta WHERE repartidor_id=${rep} AND producto_id='45' FOR UPDATE`;
+              if(camiones.rows.length>1) throw new Error('STOCK_CAMIONETA_DUPLICADO');
+              await tx`UPDATE deposito SET llenas=COALESCE(llenas,0)-${cantidad} WHERE producto_id='45'`;
+              if(camiones.rows.length===1) {
+                await tx`UPDATE stock_camioneta SET llenas=COALESCE(llenas,0)+${cantidad} WHERE id=${camiones.rows[0].id}`;
+              } else {
+                await tx`INSERT INTO stock_camioneta (id,repartidor_id,producto_id,llenas,vacias,defectuosas) VALUES (${'ST45_'+rep},${rep},'45',${cantidad},0,0)`;
+              }
+              const upd=await tx`UPDATE ventas SET repartidor_id=${rep},estado_entrega='cargado',cargado_en_camioneta_at=NOW() WHERE id=${ventaId} AND estado_entrega='pendiente_carga' RETURNING id`;
+              if(!upd.rows.length) throw new Error('VENTA_CAMBIO_ESTADO');
+              await tx`INSERT INTO movimientos_stock (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha) VALUES (${'MOV_CARGA_'+ventaId},'carga_pedido_45','45',${rep},${cantidad},0,0,${'Carga de venta pendiente '+ventaId},${ventaId},NOW()) ON CONFLICT (id) DO NOTHING`;
+              return {id:ventaId,repartidor_id:rep,cantidad};
+            });
+            return res.status(200).json({ok:true,...resultado});
+          } catch(e) {
+            const mensajes={VENTA_NO_VALIDA:'No se encontró una venta válida de tubo de 45 kg.',VENTA_YA_CARGADA:'Esta venta ya fue cargada a otro repartidor.',VENTA_NO_PENDIENTE:'La venta no está pendiente de carga.',CANTIDAD_INVALIDA:'La cantidad de la venta no es válida.',STOCK_DEPOSITO_INSUFICIENTE:'No hay suficientes tubos llenos en el depósito central.',STOCK_CAMIONETA_DUPLICADO:'Hay registros duplicados de tubo 45 kg para esa camioneta.',VENTA_CAMBIO_ESTADO:'La venta cambió de estado. Actualizá la pantalla.'};
+            const msg=mensajes[e.message]||'No se pudo cargar el tubo a la camioneta.';
+            return res.status(409).json({ok:false,error:msg});
+          }
+        }
         if (body.accion === 'ingreso_remito') {
           const pid=String(body.producto_id||'');
           const trae=Number(body.trae_llenas)||0;
@@ -602,6 +642,29 @@ try {
             return res.status(409).json({ok:false,error:'Stock insuficiente en la camioneta o inventario duplicado. La venta no fue registrada.'});
           }
           return res.status(200).json({ok:true,id:vid,stock:venta.rows[0]});
+        }
+
+        // El tubo de 45 kg vendido en mostrador queda reservado hasta su carga física.
+        // El lleno se descuenta al cargarlo; el vacío se suma al depósito al devolverlo desde la camioneta.
+        if (pidRaw==='45' && !esApp && !esFracc && tipoParaGuardar!=='solo_envase_vacio' && tipoParaGuardar!=='cambio_falla') {
+          const guardada=await sql`
+            WITH venta AS (
+              INSERT INTO ventas
+                (id,fecha,fecha_hora,fecha_local,hoy,canal,tipo,tipo_venta,producto_id,cliente_nombre,cantidad,total,flete,pago,tipo_cliente,modo,repartidor_id,kilos,origen,cliente_id,cantidad_llenas,cantidad_vacias,cantidad_defectuosas,metodo_pago,estado,estado_entrega)
+              VALUES
+                (${vid},${fechaParaGuardar},${fechaParaGuardar},${fechaLocalParaGuardar},${hoyParaGuardar},${canalParaGuardar},${tipoParaGuardar},${tipoParaGuardar},'45',${clienteNombreParaGuardar},${cantParaGuardar},${totalRegistro},${fleteRegistro},${pagoParaGuardar},${body.tipo_cliente||'consumidor_final'},${body.modo||'reparto'},'',0,${body.origen||'mostrador'},${body.cliente_id||''},${cantParaGuardar},0,0,${pagoParaGuardar},${body.estado||'Cobrado'},'pendiente_carga')
+              ON CONFLICT (id) DO NOTHING RETURNING id
+            ),
+            finanza AS (
+              INSERT INTO finanzas (fecha,tipo,categoria,descripcion,monto,metodo_pago)
+              SELECT CURRENT_DATE,'ingreso','Venta',${'Venta tubo 45 kg - '+clienteNombreParaGuardar},${totalRegistro},${pagoParaGuardar}
+              FROM venta WHERE ${totalRegistro}<>0 AND ${body.estado||'Cobrado'}<>'Pendiente' AND ${pagoParaGuardar}<>'fiado'
+              RETURNING id
+            )
+            SELECT id FROM venta
+          `;
+          if(!guardada.rows.length) return res.status(200).json({ok:true,id:vid,duplicada:true});
+          return res.status(200).json({ok:true,id:vid,estado_entrega:'pendiente_carga'});
         }
 
         // La venta de mostrador mueve stock según lo que físicamente recibe el cliente.
