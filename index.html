@@ -1518,8 +1518,10 @@ let fletesVentaCache = { flete_11_particular:151, flete_13_particular:154, flete
 const TIPOS_PRECIO_CLIENTE = ['particular','particular_mides','comercio','comercio_especial','comercio_mides'];
 function clavePrecioCliente(productoId,tipo){ return 'precio_'+String(productoId)+'_'+String(tipo); }
 function precioCliente(productoId,tipo){
-  const v=preciosPorClienteCache[clavePrecioCliente(productoId,tipo)];
-  return v===undefined || v===null || v==='' ? 0 : (Number(v)||0);
+  const v=Number(preciosPorClienteCache[clavePrecioCliente(productoId,tipo)])||0;
+  if(v>0) return v;
+  const p=(productosCache||[]).find(x=>String(x.id)===String(productoId));
+  return Number(p?.precio_venta??p?.precio)||0;
 }
 async function guardarConfiguracionVenta(clave,valor){
   const resp=await fetch(API+'?table=configuraciones',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:clave,clave,valor:String(valor)})});
