@@ -123,6 +123,7 @@ try {
       else if (table === 'cheques') rows = (await sql`SELECT * FROM cheques ORDER BY fecha_vencimiento LIMIT 200`).rows;
       else if (table === 'notas_credito') rows = (await sql`SELECT * FROM notas_credito ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'terceros') rows = (await sql`SELECT * FROM terceros ORDER BY nombre`).rows;
+      else return res.status(404).json({ok:false,error:'Tabla no reconocida: '+table});
       return res.status(200).json({ data: rows, ok: true });
     }
 
@@ -148,7 +149,10 @@ try {
         else if (table === 'cheques') await sql`DELETE FROM cheques WHERE id=${id}`;
         else if (table === 'notas_credito') await sql`DELETE FROM notas_credito WHERE id=${id}`;
         else if (table === 'terceros') await sql`DELETE FROM terceros WHERE id=${id}`;
-      } catch (e) {}
+      } catch (e) {
+        console.error('API POSTGRES DELETE ERROR:', e);
+        return res.status(500).json({ok:false,error:'No se pudo completar la eliminación.'});
+      }
       return res.status(200).json({ ok: true });
     }
       if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
@@ -807,7 +811,7 @@ try {
       }
 
       if (table === 'configuraciones') { await sql`INSERT INTO configuraciones (id, clave, valor) VALUES (${body.id||body.clave}, ${body.clave||''}, ${String(body.valor||'')}) ON CONFLICT (id) DO UPDATE SET valor=${String(body.valor||'')}`; return res.status(200).json({ ok: true }); }
-      return res.status(200).json({ ok: true });
+      return res.status(404).json({ok:false,error:'Tabla u operación no reconocida: '+table});
     }
 
     return res.status(200).json({ ok: true });
