@@ -446,7 +446,7 @@ try {
             ),
             deposito_actualizado AS (
               UPDATE deposito d
-              SET llenas=COALESCE(d.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN ${llenas} ELSE -${llenas} END,
+              SET llenas=COALESCE(d.llenas,0)+CASE WHEN ${tipo}='devolver_camioneta' THEN ${llenas} ELSE (0 - (${llenas}::integer)) END,
                   vacias=COALESCE(d.vacias,0)+${vacias},
                   para_cambio=COALESCE(d.para_cambio,0)+${defectuosas}
               FROM valido v
