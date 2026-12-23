@@ -976,7 +976,7 @@ try {
       if (table === 'stock_camioneta') return res.status(409).json({ok:false,error:'El stock de camioneta solo se modifica mediante transferencias registradas.'});
       if (table === 'stock_deposito') return res.status(409).json({ok:false,error:'El stock de depósito se modifica mediante operaciones auditadas.'});
       if (table === 'movimientos_stock') return res.status(409).json({ok:false,error:'Los movimientos de stock se generan automáticamente con cada operación.'});
-      if (table === 'puntos_ruta') { await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}`; return res.status(200).json({ ok: true }); }
+      if (table === 'puntos_ruta') { await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}, telefono=${body.telefono||''}, latitud=${parseFloat(body.latitud)||0}, longitud=${parseFloat(body.longitud)||0}, tipo=${body.tipo||''}, categoria=${body.categoria||body.tipo||''}`; return res.status(200).json({ ok: true }); }
 
       // === FINANZAS - DEUDAS / TERCEROS / NOTAS / CHEQUES - NUEVO ===
       if (table === 'deudas') {

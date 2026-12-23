@@ -1127,9 +1127,16 @@ async function cargarPuntosRefGps(){
     return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180;
   });
   if(div){
-    const lineas=pts.map(p=>p._origen==='puntos_ruta'
-      ? `🟣 <b>${p.nombre||p.id}</b> — Encontrado / Prospecto`
-      : `📍 <b>${p.nombre||p.id}</b> ${p.direccion||''} <button onclick="editarPunto('${p.id}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️</button> <button onclick="eliminarPunto('${p.id}','${String(p.nombre||'').replace(/'/g,"")}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌</button>`);
+    const lineas=pts.map(p=>{
+      const encontrado=p._origen==='puntos_ruta';
+      const tabla=encontrado?'puntos_ruta':'puntos_ref';
+      const etiqueta=encontrado?'🟣 Encontrado / Prospecto':'📍 Referencia';
+      const nombre=String(p.nombre||p.id).replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      const id=String(p.id).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+      return `${etiqueta} <b>${nombre}</b> ${encontrado?'':(p.direccion||'')}
+        <button onclick="editarPunto('${id}','${tabla}')" style="background:#f59e0b;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">✏️ Editar</button>
+        <button onclick="eliminarPunto('${id}','${tabla}','${nombre}')" style="background:#dc2626;color:white;border:none;border-radius:6px;padding:2px 6px;cursor:pointer;font-size:11px;">❌ Eliminar</button>`;
+    });
     div.innerHTML=lineas.length?lineas.join('<br>'):'No se recibieron puntos de referencia.';
     if(errores.length) div.innerHTML+='<br><small style="color:#f59e0b">Aviso: '+errores.join(' | ')+'</small>';
     if(pts.length&&!validos.length) div.innerHTML+='<br><small style="color:#ef4444">Los registros no contienen coordenadas válidas para el mapa.</small>';
@@ -1187,38 +1194,39 @@ async function cargarPuntosRefGps(){
   }
 }
 
-async function eliminarPunto(id, nombre){
-  if(!confirm('¿Borrar el punto "' + (nombre || id) + '"?')) return;
-  await fetch('/api/postgres?table=puntos_ref&id=' + encodeURIComponent(id), { method: 'DELETE' });
-  alert('Punto borrado ✅');
-  cargarGpsVivo();
-}   
-
-   async function editarPunto(id){
-  const pts = await cargarPuntosRefGps();
-  const p = pts.find(x => String(x.id) === String(id));
-  if(!p) return alert('No encontré el punto');
-  const nuevoNombre = prompt('Nuevo nombre:', p.nombre || '');
-  if(nuevoNombre === null) return;
-  const nuevaDir = prompt('Nueva descripción:', p.direccion || '');
-  if(nuevaDir === null) return;
-  await fetch('/api/postgres?table=puntos_ref', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      id: p.id,
-      nombre: nuevoNombre,
-      direccion: nuevaDir,
-      lat: p.lat ?? p.latitud,
-      lng: p.lng ?? p.longitud,
-      latitud: p.lat ?? p.latitud,
-      longitud: p.lng ?? p.longitud
-    })
-  });
-  alert('Punto actualizado ✅');
-  cargarGpsVivo();
+async function eliminarPunto(id, tabla='puntos_ref', nombre=''){
+  if(!['puntos_ref','puntos_ruta'].includes(tabla)) return alert('Tipo de punto no válido.');
+  if(!confirm('¿Eliminar "'+(nombre||id)+'"? Esta acción no se puede deshacer.')) return;
+  const r=await fetch('/api/postgres?table='+tabla+'&id='+encodeURIComponent(id),{method:'DELETE'});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok) return alert(j.error||'No se pudo eliminar el punto.');
+  alert('Punto eliminado.');
+  await cargarGpsVivo();
 }
-   
+
+async function editarPunto(id, tabla='puntos_ref'){
+  const pts=await cargarPuntosRefGps();
+  const p=pts.find(x=>String(x.id)===String(id)&&((x._origen==='puntos_ruta'?'puntos_ruta':'puntos_ref')===tabla));
+  if(!p) return alert('No encontré el punto.');
+  const nuevoNombre=prompt('Nombre:',p.nombre||'');
+  if(nuevoNombre===null) return;
+  if(!nuevoNombre.trim()) return alert('El nombre no puede quedar vacío.');
+  const lat=Number(p.lat??p.latitud), lng=Number(p.lng??p.longitud);
+  const body=tabla==='puntos_ruta'
+    ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:p.tipo||'encontrado',categoria:p.categoria||'prospecto',fecha:p.fecha}
+    : {id:p.id,nombre:nuevoNombre.trim(),direccion:p.direccion||'',lat,lng,latitud:lat,longitud:lng};
+  if(tabla==='puntos_ref'){
+    const nuevaDir=prompt('Descripción:',p.direccion||'');
+    if(nuevaDir===null) return;
+    body.direccion=nuevaDir;
+  }
+  const r=await fetch('/api/postgres?table='+tabla,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||!j.ok) return alert(j.error||'No se pudo actualizar el punto.');
+  alert('Punto actualizado.');
+  await cargarGpsVivo();
+}
+
 async function cargarGpsVivo(){
   const est=document.getElementById('gpsEstadoConexion'); if(est) est.textContent='● Actualizando...';
   try{
