@@ -2383,70 +2383,174 @@ window.cargarVentasHoy = async function(){
 
   let camFiltroRep = 'todos';
 
+function camEsc(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+}
+function camNumero(v){ const n=Number(v); return Number.isFinite(n)?n:0; }
+function camFechaLocal(){
+  return new Date().toLocaleDateString('en-CA',{timeZone:'America/Montevideo'});
+}
+function camMetodo(v){
+  const m=String(v.metodo_pago||v.pago||'efectivo').toLowerCase().replace(/[\s-]+/g,'_');
+  if(m.includes('fiad') || String(v.estado||'').toLowerCase()==='pendiente') return 'fiado';
+  if(m.includes('tarjeta') || m.includes('credito') || m.includes('debito')) return 'tarjeta';
+  if(m.includes('transfer')) return 'transferencia';
+  return 'efectivo';
+}
+async function camPost(tabla, datos){
+  const r=await fetch('/api/postgres?table='+tabla,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(datos)});
+  const j=await r.json();
+  if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo guardar.');
+  return j;
+}
+window.guardarAperturaCamioneta = async function(repEncoded){
+  const rep=decodeURIComponent(repEncoded);
+  const input=document.getElementById('camApertura_'+repEncoded);
+  const valor=Number(input&&input.value||0);
+  if(!Number.isFinite(valor)||valor<0) return alert('Ingresá un cambio inicial válido.');
+  try{
+    await camPost('aperturas_camioneta',{id:'ap_'+rep+'_'+camFechaLocal(),repartidor_id:rep,fecha:camFechaLocal(),cambio_inicial:valor});
+    alert('Cambio inicial guardado para el repartidor.');
+    await cargarCamionetaApp();
+  }catch(e){alert('No se pudo guardar el cambio inicial: '+e.message);}
+};
+window.guardarArqueoCamioneta = async function(repEncoded){
+  const rep=decodeURIComponent(repEncoded);
+  const realInput=document.getElementById('camReal_'+repEncoded);
+  const notaInput=document.getElementById('camNota_'+repEncoded);
+  const real=Number(realInput&&realInput.value);
+  if(!Number.isFinite(real)||real<0) return alert('Ingresá el efectivo contado, puede ser 0.');
+  const datos=window._camCajaDatos&&window._camCajaDatos[rep];
+  if(!datos) return alert('No se encontraron los datos de caja. Actualizá la pantalla.');
+  const esperado=datos.cambio+datos.efectivo;
+  const arqueo={
+    id:'arq_'+rep+'_'+Date.now(),repartidor_id:rep,fecha:camFechaLocal(),fecha_hora:new Date().toISOString(),
+    jornada_id:datos.jornadaId||'',total_ventas:datos.total,cantidad_ventas:datos.ventas,
+    efectivo_operaciones:datos.efectivoOps,efectivo_monto:datos.efectivo,
+    tarjeta_operaciones:datos.tarjetaOps,tarjeta_monto:datos.tarjeta,
+    transferencia_operaciones:datos.transferenciaOps,transferencia_monto:datos.transferencia,
+    fiado_operaciones:datos.fiadoOps,fiado_monto:datos.fiado,
+    cambio_inicial:datos.cambio,efectivo_esperado:esperado,efectivo_real:real,
+    diferencia:real-esperado,nota:notaInput?notaInput.value:''
+  };
+  try{
+    await camPost('arqueos_camioneta',arqueo);
+    alert('Arqueo guardado. Diferencia: $'+(real-esperado).toLocaleString('es-UY'));
+    await cargarCamionetaApp();
+  }catch(e){alert('No se pudo guardar el arqueo: '+e.message);}
+};
+
 async function cargarCamionetaApp(){
   try{
-    const hoy = new Date().toISOString().slice(0,10);
-    const get = async (t) => { try{ const r = await fetch('/api/postgres?table='+t); const j = await r.json(); return j.data || j.rows || (Array.isArray(j) ? j : []); }catch(e){ return []; } };
-    const ventas = await get('ventas');
-    const hoyVentas = ventas.filter(v => String(v.fecha||v.created_at||'').slice(0,10) === hoy && v.origen === 'app');
-    const reps = await get('repartidores');
-    const stock = await get('stock_camioneta');
-    const prods = await get('productos');
-    const clientes = await get('clientes');
-
-    let total=0, llenas=0, fiado=0;
-    hoyVentas.forEach(v=>{ total+=parseFloat(v.total)||0; llenas+=parseInt(v.cantidad_llenas)||0; if(v.estado==='Pendiente') fiado+=parseFloat(v.total)||0; });
-    const elTotal = document.getElementById('camTotalHoy'); if(elTotal) elTotal.textContent = "$"+total.toLocaleString('es-UY');
-    const elLlenas = document.getElementById('camLlenasHoy'); if(elLlenas) elLlenas.textContent = llenas;
-    const elFiado = document.getElementById('camFiadoHoy'); if(elFiado) elFiado.textContent = "$"+fiado.toLocaleString('es-UY');
-
-    const todosReps = reps.length ? reps : [...new Set(hoyVentas.map(v=>String(v.repartidor_id)))].map(id=>({id, nombre:id}));
-    const elFiltros = document.getElementById('camFiltrosRep');
+    const hoy=camFechaLocal();
+    const get=async function(t){
+      try{const r=await fetch('/api/postgres?table='+t+'&t='+Date.now());const j=await r.json();return j.data||j.rows||(Array.isArray(j)?j:[]);}
+      catch(e){console.error('Camioneta APP '+t,e);return [];}
+    };
+    const [ventasTodas,reps,stock,prods,clientes,movs,jornadas,aperturas,arqueos]=await Promise.all([
+      get('ventas'),get('repartidores'),get('stock_camioneta'),get('productos'),get('clientes'),
+      get('movimientos_stock'),get('jornadas'),get('aperturas_camioneta'),get('arqueos_camioneta')
+    ]);
+    const esHoy=function(v){return String(v.hoy||v.fecha_local||v.fecha||v.fecha_hora||v.created_at||'').slice(0,10)===hoy;};
+    const hoyVentas=ventasTodas.filter(v=>esHoy(v)&&(String(v.origen||'').toLowerCase()==='app'||String(v.canal||'').toLowerCase()==='reparto'||String(v.canal||'').toLowerCase()==='app'));
+    const hoyMovs=movs.filter(esHoy);
+    const repsConDatos=new Set();
+    stock.forEach(s=>repsConDatos.add(String(s.repartidor_id)));
+    hoyVentas.forEach(v=>repsConDatos.add(String(v.repartidor_id)));
+    hoyMovs.forEach(m=>{if(m.repartidor_id)repsConDatos.add(String(m.repartidor_id));});
+    reps.forEach(r=>{if(repsConDatos.has(String(r.id))) repsConDatos.add(String(r.id));});
+    const todosReps=reps.filter(r=>repsConDatos.has(String(r.id)));
+    hoyVentas.forEach(v=>{if(!todosReps.some(r=>String(r.id)===String(v.repartidor_id))) todosReps.push({id:v.repartidor_id,nombre:'Repartidor '+v.repartidor_id});});
+    const elFiltros=document.getElementById('camFiltrosRep');
     if(elFiltros){
-      elFiltros.innerHTML =
-        `<button onclick="camFiltroRep='todos';cargarCamionetaApp()" style="background:${camFiltroRep==='todos'?'#0ea5e9':'#1f2937'};color:white;padding:6px 12px;border:none;border-radius:999px;font-weight:bold">Todos</button>` +
-        todosReps.map(r=>`<button onclick="camFiltroRep='${r.id}';cargarCamionetaApp()" style="background:${camFiltroRep===String(r.id)?'#0ea5e9':'#1f2937'};color:white;padding:6px 12px;border:none;border-radius:999px">${r.nombre}</button>`).join('');
+      elFiltros.innerHTML='<button onclick="camFiltroRep=\'todos\';cargarCamionetaApp()" style="background:'+(camFiltroRep==='todos'?'#0ea5e9':'#1f2937')+';color:white;padding:6px 12px;border:0;border-radius:999px">Todos</button>'+
+        todosReps.map(r=>'<button onclick="camFiltroRep=\''+camEsc(r.id)+'\';cargarCamionetaApp()" style="background:'+(camFiltroRep===String(r.id)?'#0ea5e9':'#1f2937')+';color:white;padding:6px 12px;border:0;border-radius:999px">'+camEsc(r.nombre||r.nombre_completo||r.id)+'</button>').join('');
     }
+    const ventasTotal=hoyVentas.reduce((s,v)=>s+Math.max(0,camNumero(v.total)),0);
+    const fiadoTotal=hoyVentas.filter(v=>camMetodo(v)==='fiado').reduce((s,v)=>s+Math.max(0,camNumero(v.total)),0);
+    const llTotal=hoyVentas.reduce((s,v)=>s+camNumero(v.cantidad_llenas||v.cantidad),0);
+    const put=function(id,val){const e=document.getElementById(id);if(e)e.textContent=val;};
+    put('camTotalHoy','$'+ventasTotal.toLocaleString('es-UY'));
+    put('camLlenasHoy',String(llTotal));
+    put('camFiadoHoy','$'+fiadoTotal.toLocaleString('es-UY'));
 
-    const porRep = {};
-    hoyVentas.forEach(v=>{ const k=String(v.repartidor_id); if(!porRep[k]) porRep[k]=[]; porRep[k].push(v); });
-    const keys = camFiltroRep==='todos' ? Object.keys(porRep) : [camFiltroRep].filter(k=>porRep[k]);
-
-    const elPorRep = document.getElementById('camPorRepartidor');
-    if(elPorRep){
-      if(keys.length===0){ elPorRep.innerHTML = '<div style="color:#94a3b8;text-align:center;padding:20px">Sin ventas APP hoy</div>'; }
-      else {
-        elPorRep.innerHTML = keys.map(k=>{
-          const lista = porRep[k];
-          const rep = todosReps.find(r=>String(r.id)===k);
-          const nombreRep = rep ? rep.nombre : k;
-          let t=0, ll=0, fi=0;
-          lista.forEach(v=>{ t+=parseFloat(v.total)||0; ll+=parseInt(v.cantidad_llenas)||0; if(v.estado==='Pendiente') fi+=parseFloat(v.total)||0; });
-          const stockRep = stock.filter(x=>String(x.repartidor_id)===k);
-          const stockHtml = prods.filter(p=>['garrafa_11','garrafa_13','garrafa_45'].includes(p.tipo)).map(p=>{
-            const s = stockRep.find(x=>String(x.producto_id)===String(p.id));
-            return `<div style="background:#1e293b;padding:8px;border-radius:8px;text-align:center"><div style="font-size:11px;color:#94a3b8">${p.nombre}</div><b>${s?s.llenas:0} llenas</b><div style="font-size:11px">Vac: ${s?s.vacias:0}</div></div>`;
-          }).join('');
-          const ventasHtml = lista.slice().reverse().map(v=>{
-            const c = clientes.find(x=>String(x.id)===String(v.cliente_id));
-            const pr = prods.find(x=>String(x.id)===String(v.producto_id));
-            const nombre = c ? ((c.nombre||'')+' '+((c.apellido||c.apellido1||''))) : (v.tipo_cliente||'Particular');
-            return `<div style="display:flex;justify-content:space-between;background:#1e293b;padding:8px;border-radius:8px;margin-bottom:4px"><div><b>${nombre} - ${pr?pr.nombre:''} x${v.cantidad_llenas}</b><div style="font-size:11px;color:#94a3b8">${v.tipo_venta} - ${v.metodo_pago} - ${v.estado}</div></div><b style="color:#22c55e">$${(parseFloat(v.total)||0).toLocaleString('es-UY')}</b></div>`;
-          }).join('');
-          return `<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:12px">
-            <div style="display:flex;justify-content:space-between"><b style="font-size:16px">👤 ${nombreRep}</b><span style="background:#22c55e;color:white;padding:2px 8px;border-radius:999px;font-size:12px">${lista.length} ventas</span></div>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:10px 0;text-align:center">
-              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">VENDIDO</div><b style="color:#22c55e">$${t.toLocaleString('es-UY')}</b></div>
-              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">LLENAS</div><b>${ll}</b></div>
-              <div style="background:#1e293b;padding:8px;border-radius:8px"><div style="font-size:10px;color:#94a3b8">FIADO</div><b style="color:#f87171">$${fi.toLocaleString('es-UY')}</b></div>
-            </div>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:10px">${stockHtml}</div>
-            <div>${ventasHtml}</div>
-          </div>`;
-        }).join('');
-      }
-    }
-  }catch(e){ console.error('Camioneta APP:', e); }
+    const claves=camFiltroRep==='todos'?todosReps.map(r=>String(r.id)):[String(camFiltroRep)];
+    const el=document.getElementById('camPorRepartidor');
+    if(!el)return;
+    if(!claves.length){el.innerHTML='<div style="color:#94a3b8;text-align:center;padding:20px">Todavía no hay repartidores con stock o actividad registrada.</div>';return;}
+    window._camCajaDatos={};
+    el.innerHTML=claves.map(function(k){
+      const rep=todosReps.find(r=>String(r.id)===k)||{id:k,nombre:'Repartidor '+k};
+      const nombre=rep.nombre||rep.nombre_completo||('Repartidor '+k);
+      const lista=hoyVentas.filter(v=>String(v.repartidor_id)===k);
+      const stockRep=stock.filter(s=>String(s.repartidor_id)===k);
+      const movRep=hoyMovs.filter(m=>String(m.repartidor_id)===k);
+      const jornada=jornadas.find(j=>String(j.repartidor_id)===k&&String(j.fecha||'').slice(0,10)===hoy);
+      const apertura=aperturas.find(a=>String(a.repartidor_id)===k&&String(a.fecha||'').slice(0,10)===hoy);
+      const cambio=apertura?camNumero(apertura.cambio_inicial):(jornada?camNumero(jornada.cambio_inicial):0);
+      let total=0,efectivo=0,tarjeta=0,transferencia=0,fiado=0,efectivoOps=0,tarjetaOps=0,transferenciaOps=0,fiadoOps=0;
+      lista.forEach(function(v){
+        const monto=Math.max(0,camNumero(v.total));
+        total+=monto;
+        if(monto<=0)return;
+        const metodo=camMetodo(v);
+        if(metodo==='fiado'){fiado+=monto;fiadoOps++;}
+        else if(metodo==='tarjeta'){tarjeta+=monto;tarjetaOps++;}
+        else if(metodo==='transferencia'){transferencia+=monto;transferenciaOps++;}
+        else{efectivo+=monto;efectivoOps++;}
+      });
+      window._camCajaDatos[k]={cambio:cambio,efectivo:efectivo,tarjeta:tarjeta,transferencia:transferencia,fiado:fiado,total:total,ventas:lista.length,efectivoOps:efectivoOps,tarjetaOps:tarjetaOps,transferenciaOps:transferenciaOps,fiadoOps:fiadoOps,jornadaId:jornada&&jornada.id};
+      const esperado=cambio+efectivo;
+      const stockHtml=['11','13','45'].map(function(pid){
+        const p=prods.find(x=>String(x.id)===pid);
+        const s=stockRep.find(x=>String(x.producto_id)===pid);
+        const m=movRep.filter(x=>String(x.producto_id)===pid);
+        const n=p?(p.nombre||p.descripcion):('Garrafa '+pid+' kg');
+        return '<div style="background:#1e293b;padding:9px;border-radius:8px;text-align:center"><div style="font-size:11px;color:#94a3b8">'+camEsc(n)+'</div><b>'+(s?camNumero(s.llenas):0)+' llenas</b><div style="font-size:11px;color:#cbd5e1">Vacías: '+(s?camNumero(s.vacias):0)+' · Cambios: '+(s?camNumero(s.defectuosas):0)+'</div></div>';
+      }).join('');
+      const movHtml=movRep.slice(0,12).map(function(m){
+        const p=prods.find(x=>String(x.id)===String(m.producto_id));
+        return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:#1e293b;border-radius:6px;margin:3px 0;font-size:12px"><span>'+camEsc(m.tipo_mov||'Movimiento')+' · '+camEsc(p?p.nombre:m.producto_id)+'</span><span>Llenas '+camNumero(m.llenas)+' / Vacías '+camNumero(m.vacias)+' / Cambios '+camNumero(m.defectuosas)+'</span></div>';
+      }).join('');
+      const ventaHtml=lista.slice().reverse().map(function(v){
+        const c=clientes.find(x=>String(x.id)===String(v.cliente_id));
+        const p=prods.find(x=>String(x.id)===String(v.producto_id));
+        const cliente=c?((c.nombre||'')+' '+(c.apellido||c.apellido1||'')):(v.cliente_nombre||v.tipo_cliente||'Cliente');
+        const fecha=String(v.fecha_local||v.fecha_hora||v.fecha||'').replace('T',' ').slice(0,16);
+        return '<div style="display:flex;justify-content:space-between;gap:8px;background:#1e293b;padding:8px;border-radius:7px;margin:4px 0"><div><b>'+camEsc(cliente)+' · '+camEsc(p?p.nombre:v.producto_id)+' x'+camNumero(v.cantidad_llenas||v.cantidad)+'</b><div style="font-size:11px;color:#94a3b8">'+camEsc(v.tipo_venta||v.tipo||'')+' · '+camEsc(v.metodo_pago||v.pago||'')+' · '+camEsc(v.estado||'')+' · '+camEsc(fecha)+'</div></div><b>$'+camNumero(v.total).toLocaleString('es-UY')+'</b></div>';
+      }).join('');
+      const historial=arqueos.filter(a=>String(a.repartidor_id)===k).slice(0,5).map(function(a){
+        return '<div style="font-size:12px;background:#1e293b;padding:7px;border-radius:6px;margin:4px 0">'+camEsc(a.fecha_hora||a.fecha||'')+' · Esperado $'+camNumero(a.efectivo_esperado).toLocaleString('es-UY')+' · Contado $'+camNumero(a.efectivo_real).toLocaleString('es-UY')+' · Diferencia $'+camNumero(a.diferencia).toLocaleString('es-UY')+'</div>';
+      }).join('')||'<div style="font-size:12px;color:#94a3b8">Sin arqueos anteriores.</div>';
+      const enc=encodeURIComponent(k);
+      const hora=String(jornada&&jornada.hora_salida||'');
+      return '<section style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:12px;margin-bottom:12px">'+
+        '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:16px">🚚 '+camEsc(nombre)+'</b><span style="font-size:12px;color:#94a3b8">'+lista.length+' operaciones'+(hora?' · Salida '+camEsc(hora):'')+'</span></div>'+
+        '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:10px 0">'+stockHtml+'</div>'+
+        '<div style="font-weight:bold;margin:10px 0 6px">Movimientos de stock de hoy</div>'+(movHtml||'<div style="font-size:12px;color:#94a3b8">Sin movimientos registrados hoy.</div>')+
+        '<div style="font-weight:bold;margin:12px 0 6px">Caja del repartidor</div>'+
+        '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px">'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px">Vendido<br><b>$'+total.toLocaleString('es-UY')+'</b></div>'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px">Efectivo<br><b>$'+efectivo.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+efectivoOps+' operaciones</div></div>'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px">Tarjetas<br><b>$'+tarjeta.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+tarjetaOps+' operaciones</div></div>'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px">Transferencias<br><b>$'+transferencia.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+transferenciaOps+' operaciones</div></div>'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px;color:#fca5a5">Fiados<br><b>$'+fiado.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+fiadoOps+' operaciones · no cobrado</div></div>'+
+          '<div style="background:#1e293b;padding:8px;border-radius:7px">Efectivo esperado<br><b>$'+esperado.toLocaleString('es-UY')+'</b><div style="font-size:11px">Cambio inicial + efectivo</div></div>'+
+        '</div>'+
+        '<div style="display:flex;gap:7px;align-items:end;flex-wrap:wrap;margin-top:10px">'+
+          '<label style="flex:1;min-width:130px;font-size:12px">Cambio inicial ($)<input id="camApertura_'+enc+'" type="number" min="0" step="1" value="'+cambio+'" style="display:block;width:100%;box-sizing:border-box;padding:9px;background:#111827;color:white;border:1px solid #475569;border-radius:7px"></label>'+
+          '<button onclick="guardarAperturaCamioneta(\''+enc+'\')" style="padding:10px;background:#2563eb;color:white;border:0;border-radius:7px">Guardar apertura</button>'+
+        '</div>'+
+        '<div style="display:flex;gap:7px;align-items:end;flex-wrap:wrap;margin-top:8px">'+
+          '<label style="flex:1;min-width:130px;font-size:12px">Efectivo contado ($)<input id="camReal_'+enc+'" type="number" min="0" step="1" placeholder="Contar efectivo" style="display:block;width:100%;box-sizing:border-box;padding:9px;background:#111827;color:white;border:1px solid #475569;border-radius:7px"></label>'+
+          '<label style="flex:2;min-width:150px;font-size:12px">Nota<input id="camNota_'+enc+'" type="text" placeholder="Observaciones del arqueo" style="display:block;width:100%;box-sizing:border-box;padding:9px;background:#111827;color:white;border:1px solid #475569;border-radius:7px"></label>'+
+          '<button onclick="guardarArqueoCamioneta(\''+enc+'\')" style="padding:10px;background:#059669;color:white;border:0;border-radius:7px;font-weight:bold">Guardar arqueo</button>'+
+        '</div>'+
+        '<div style="font-weight:bold;margin:12px 0 6px">Historial de arqueos</div>'+historial+
+        '<div style="font-weight:bold;margin:12px 0 6px">Ventas registradas hoy</div>'+(ventaHtml||'<div style="font-size:12px;color:#94a3b8">Sin ventas hoy.</div>')+
+      '</section>';
+    }).join('');
+  }catch(e){console.error('Camioneta APP:',e);const el=document.getElementById('camPorRepartidor');if(el)el.innerHTML='<div style="color:#fca5a5;padding:12px">No se pudo cargar Camioneta APP: '+camEsc(e.message)+'</div>';}
 }
 window.cargarCamionetaApp = cargarCamionetaApp;
     
