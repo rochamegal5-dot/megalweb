@@ -873,7 +873,7 @@ try {
             actualizado AS (
               UPDATE deposito d
               SET llenas=COALESCE(d.llenas,0)-CASE WHEN ${tipoParaGuardar}='solo_envase_vacio' THEN 0 ELSE ${cantParaGuardar} END,
-                  vacias=COALESCE(d.vacias,0)+CASE WHEN ${tipoParaGuardar}='solo_gas' THEN ${cantParaGuardar} WHEN ${tipoParaGuardar}='solo_envase_vacio' THEN -${cantParaGuardar} ELSE 0 END,
+                  vacias=COALESCE(d.vacias,0)+CASE WHEN ${tipoParaGuardar}='solo_gas' THEN ${cantParaGuardar} WHEN ${tipoParaGuardar}='solo_envase_vacio' THEN ${-cantParaGuardar} ELSE 0 END,
                   para_cambio=COALESCE(d.para_cambio,0)+CASE WHEN ${tipoParaGuardar}='cambio_falla' THEN ${cantParaGuardar} ELSE 0 END
               FROM estado,venta
               WHERE d.producto_id=${pidRaw}
