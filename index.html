@@ -2403,17 +2403,6 @@ async function camPost(tabla, datos){
   if(!r.ok||j.ok===false) throw new Error(j.error||'No se pudo guardar.');
   return j;
 }
-window.guardarAperturaCamioneta = async function(repEncoded){
-  const rep=decodeURIComponent(repEncoded);
-  const input=document.getElementById('camApertura_'+repEncoded);
-  const valor=Number(input&&input.value||0);
-  if(!Number.isFinite(valor)||valor<0) return alert('Ingresá un cambio inicial válido.');
-  try{
-    await camPost('aperturas_camioneta',{id:'ap_'+rep+'_'+camFechaLocal(),repartidor_id:rep,fecha:camFechaLocal(),cambio_inicial:valor});
-    alert('Cambio inicial guardado para el repartidor.');
-    await cargarCamionetaApp();
-  }catch(e){alert('No se pudo guardar el cambio inicial: '+e.message);}
-};
 window.guardarArqueoCamioneta = async function(repEncoded){
   const rep=decodeURIComponent(repEncoded);
   const realInput=document.getElementById('camReal_'+repEncoded);
@@ -2447,9 +2436,9 @@ async function cargarCamionetaApp(){
       try{const r=await fetch('/api/postgres?table='+t+'&t='+Date.now());const j=await r.json();return j.data||j.rows||(Array.isArray(j)?j:[]);}
       catch(e){console.error('Camioneta APP '+t,e);return [];}
     };
-    const [ventasTodas,reps,stock,prods,clientes,movs,jornadas,aperturas,arqueos]=await Promise.all([
+    const [ventasTodas,reps,stock,prods,clientes,movs,jornadas,arqueos]=await Promise.all([
       get('ventas'),get('repartidores'),get('stock_camioneta'),get('productos'),get('clientes'),
-      get('movimientos_stock'),get('jornadas'),get('aperturas_camioneta'),get('arqueos_camioneta')
+      get('movimientos_stock'),get('jornadas'),get('arqueos_camioneta')
     ]);
     const esHoy=function(v){return String(v.hoy||v.fecha_local||v.fecha||v.fecha_hora||v.created_at||'').slice(0,10)===hoy;};
     const hoyVentas=ventasTodas.filter(v=>esHoy(v)&&(String(v.origen||'').toLowerCase()==='app'||String(v.canal||'').toLowerCase()==='reparto'||String(v.canal||'').toLowerCase()==='app'));
@@ -2481,8 +2470,7 @@ async function cargarCamionetaApp(){
       const stockRep=stock.filter(s=>String(s.repartidor_id)===k);
       const movRep=hoyMovs.filter(m=>String(m.repartidor_id)===k);
       const jornada=jornadas.find(j=>String(j.repartidor_id)===k&&String(j.fecha||'').slice(0,10)===hoy);
-      const apertura=aperturas.find(a=>String(a.repartidor_id)===k&&String(a.fecha||'').slice(0,10)===hoy);
-      const cambio=apertura?camNumero(apertura.cambio_inicial):(jornada?camNumero(jornada.cambio_inicial):0);
+      const cambio=3000;
       let total=0,efectivo=0,tarjeta=0,transferencia=0,fiado=0,efectivoOps=0,tarjetaOps=0,transferenciaOps=0,fiadoOps=0;
       lista.forEach(function(v){
         const monto=Math.max(0,camNumero(v.total));
@@ -2531,10 +2519,6 @@ async function cargarCamionetaApp(){
           '<div style="background:#1e293b;padding:8px;border-radius:7px">Transferencias<br><b>$'+transferencia.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+transferenciaOps+' operaciones</div></div>'+
           '<div style="background:#1e293b;padding:8px;border-radius:7px;color:#fca5a5">Fiados<br><b>$'+fiado.toLocaleString('es-UY')+'</b><div style="font-size:11px">'+fiadoOps+' operaciones · no cobrado</div></div>'+
           '<div style="background:#1e293b;padding:8px;border-radius:7px">Efectivo esperado<br><b>$'+esperado.toLocaleString('es-UY')+'</b><div style="font-size:11px">Cambio inicial + efectivo</div></div>'+
-        '</div>'+
-        '<div style="display:flex;gap:7px;align-items:end;flex-wrap:wrap;margin-top:10px">'+
-          '<label style="flex:1;min-width:130px;font-size:12px">Cambio inicial ($)<input id="camApertura_'+enc+'" type="number" min="0" step="1" value="'+cambio+'" style="display:block;width:100%;box-sizing:border-box;padding:9px;background:#111827;color:white;border:1px solid #475569;border-radius:7px"></label>'+
-          '<button onclick="guardarAperturaCamioneta(\''+enc+'\')" style="padding:10px;background:#2563eb;color:white;border:0;border-radius:7px">Guardar apertura</button>'+
         '</div>'+
         '<div style="display:flex;gap:7px;align-items:end;flex-wrap:wrap;margin-top:8px">'+
           '<label style="flex:1;min-width:130px;font-size:12px">Efectivo contado ($)<input id="camReal_'+enc+'" type="number" min="0" step="1" placeholder="Contar efectivo" style="display:block;width:100%;box-sizing:border-box;padding:9px;background:#111827;color:white;border:1px solid #475569;border-radius:7px"></label>'+
