@@ -89,6 +89,8 @@ try {
     await sql`CREATE TABLE IF NOT EXISTS movimientos_stock (id TEXT PRIMARY KEY, tipo_mov TEXT DEFAULT '', producto_id TEXT DEFAULT '', repartidor_id TEXT DEFAULT '', llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, defectuosas INTEGER DEFAULT 0, observaciones TEXT DEFAULT '', referencia_id TEXT DEFAULT '', fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS stock_deposito (id TEXT PRIMARY KEY, producto_id TEXT DEFAULT '', llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, defectuosas INTEGER DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS cierres_caja (id SERIAL PRIMARY KEY, tipo TEXT, fecha TEXT, fecha_local TEXT, hoy TEXT, total_ventas DOUBLE PRECISION DEFAULT 0, cantidad_ventas INTEGER DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, efectivo_esperado DOUBLE PRECISION DEFAULT 0, efectivo_real DOUBLE PRECISION DEFAULT 0, diferencia DOUBLE PRECISION DEFAULT 0, nota TEXT DEFAULT '', canal TEXT DEFAULT 'mostrador')`;
+    await sql`CREATE TABLE IF NOT EXISTS aperturas_camioneta (id TEXT PRIMARY KEY, repartidor_id TEXT NOT NULL, fecha TEXT NOT NULL, cambio_inicial DOUBLE PRECISION DEFAULT 0, creado_en TIMESTAMPTZ DEFAULT NOW())`;
+    await sql`CREATE TABLE IF NOT EXISTS arqueos_camioneta (id TEXT PRIMARY KEY, repartidor_id TEXT NOT NULL, fecha TEXT NOT NULL, fecha_hora TIMESTAMPTZ DEFAULT NOW(), jornada_id TEXT DEFAULT '', total_ventas DOUBLE PRECISION DEFAULT 0, cantidad_ventas INTEGER DEFAULT 0, efectivo_operaciones INTEGER DEFAULT 0, efectivo_monto DOUBLE PRECISION DEFAULT 0, tarjeta_operaciones INTEGER DEFAULT 0, tarjeta_monto DOUBLE PRECISION DEFAULT 0, transferencia_operaciones INTEGER DEFAULT 0, transferencia_monto DOUBLE PRECISION DEFAULT 0, fiado_operaciones INTEGER DEFAULT 0, fiado_monto DOUBLE PRECISION DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, efectivo_esperado DOUBLE PRECISION DEFAULT 0, efectivo_real DOUBLE PRECISION DEFAULT 0, diferencia DOUBLE PRECISION DEFAULT 0, nota TEXT DEFAULT '')`;
     await sql`CREATE TABLE IF NOT EXISTS puntos_ruta (id TEXT PRIMARY KEY, nombre TEXT DEFAULT '', telefono TEXT DEFAULT '', latitud DOUBLE PRECISION DEFAULT 0, longitud DOUBLE PRECISION DEFAULT 0, tipo TEXT DEFAULT '', categoria TEXT DEFAULT '', fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS configuraciones (id TEXT PRIMARY KEY, clave TEXT DEFAULT '', valor TEXT DEFAULT '')`;
     // === FINANZAS - DEUDAS / CHEQUES / NOTAS / TERCEROS - NUEVO ===
@@ -134,6 +136,8 @@ try {
       else if (table === 'finanzas') rows = (await sql`SELECT * FROM finanzas ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'cierres') rows = (await sql`SELECT * FROM cierres ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'cierres_caja') rows = (await sql`SELECT * FROM cierres_caja ORDER BY id DESC LIMIT 200`).rows;
+      else if (table === 'aperturas_camioneta') rows = (await sql`SELECT * FROM aperturas_camioneta ORDER BY fecha DESC, creado_en DESC LIMIT 500`).rows;
+      else if (table === 'arqueos_camioneta') rows = (await sql`SELECT * FROM arqueos_camioneta ORDER BY fecha_hora DESC LIMIT 500`).rows;
       else if (table === 'stock_deposito') rows = (await sql`SELECT * FROM stock_deposito ORDER BY producto_id`).rows;
       else if (table === 'jornadas') rows = (await sql`SELECT * FROM jornadas ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'stock_camioneta') rows = (await sql`SELECT * FROM stock_camioneta`).rows;
@@ -971,6 +975,22 @@ try {
       if (table === 'cierres_caja') {
         await sql`INSERT INTO cierres_caja (tipo, fecha, fecha_local, hoy, total_ventas, cantidad_ventas, cambio_inicial, efectivo_esperado, efectivo_real, diferencia, nota, canal) VALUES (${body.tipo||'parcial'}, ${body.fecha||''}, ${body.fecha_local||''}, ${body.hoy||''}, ${parseFloat(body.total_ventas)||0}, ${parseInt(body.cantidad_ventas)||0}, ${parseFloat(body.cambio_inicial)||0}, ${parseFloat(body.efectivo_esperado)||0}, ${parseFloat(body.efectivo_real)||0}, ${parseFloat(body.diferencia)||0}, ${body.nota||''}, ${body.canal||'mostrador'})`;
         return res.status(200).json({ ok: true });
+      }
+      if (table === 'aperturas_camioneta') {
+        const rep=String(body.repartidor_id||'');
+        const fecha=String(body.fecha||'');
+        const valor=Number(body.cambio_inicial);
+        if(!rep||!fecha||!Number.isFinite(valor)||valor<0) return res.status(400).json({ok:false,error:'Apertura de camioneta inválida.'});
+        await sql`INSERT INTO aperturas_camioneta (id,repartidor_id,fecha,cambio_inicial) VALUES (${String(body.id||('ap_'+rep+'_'+fecha))},${rep},${fecha},${valor}) ON CONFLICT (id) DO UPDATE SET cambio_inicial=EXCLUDED.cambio_inicial`;
+        return res.status(200).json({ok:true});
+      }
+      if (table === 'arqueos_camioneta') {
+        const rep=String(body.repartidor_id||'');
+        const fecha=String(body.fecha||'');
+        const real=Number(body.efectivo_real);
+        if(!rep||!fecha||!Number.isFinite(real)||real<0) return res.status(400).json({ok:false,error:'Arqueo de camioneta inválido.'});
+        await sql`INSERT INTO arqueos_camioneta (id,repartidor_id,fecha,fecha_hora,jornada_id,total_ventas,cantidad_ventas,efectivo_operaciones,efectivo_monto,tarjeta_operaciones,tarjeta_monto,transferencia_operaciones,transferencia_monto,fiado_operaciones,fiado_monto,cambio_inicial,efectivo_esperado,efectivo_real,diferencia,nota) VALUES (${String(body.id||('arq_'+rep+'_'+Date.now()))},${rep},${fecha},${body.fecha_hora||new Date().toISOString()},${body.jornada_id||''},${Number(body.total_ventas)||0},${parseInt(body.cantidad_ventas)||0},${parseInt(body.efectivo_operaciones)||0},${Number(body.efectivo_monto)||0},${parseInt(body.tarjeta_operaciones)||0},${Number(body.tarjeta_monto)||0},${parseInt(body.transferencia_operaciones)||0},${Number(body.transferencia_monto)||0},${parseInt(body.fiado_operaciones)||0},${Number(body.fiado_monto)||0},${Number(body.cambio_inicial)||0},${Number(body.efectivo_esperado)||0},${real},${Number(body.diferencia)||0},${String(body.nota||'')}) ON CONFLICT (id) DO NOTHING`;
+        return res.status(200).json({ok:true});
       }
       if (table === 'jornadas') { await sql`INSERT INTO jornadas (id, repartidor_id, fecha, hora_salida, hora_cierre, km_inicio, stock_11_inicial, stock_13_inicial, stock_45_inicial, cambio_inicial, estado) VALUES (${body.id}, ${body.repartidor_id||''}, ${body.fecha||''}, ${body.hora_salida||''}, ${body.hora_cierre||''}, ${parseInt(body.km_inicio)||0}, ${parseInt(body.stock_11_inicial)||0}, ${parseInt(body.stock_13_inicial)||0}, ${parseInt(body.stock_45_inicial)||0}, ${parseFloat(body.cambio_inicial)||0}, ${body.estado||'abierta'}) ON CONFLICT (id) DO UPDATE SET estado=${body.estado||'abierta'}, hora_cierre=${body.hora_cierre||''}`; return res.status(200).json({ ok: true }); }
       if (table === 'stock_camioneta') return res.status(409).json({ok:false,error:'El stock de camioneta solo se modifica mediante transferencias registradas.'});
