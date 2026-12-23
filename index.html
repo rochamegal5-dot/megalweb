@@ -2454,12 +2454,7 @@ async function cargarCamionetaApp(){
     const esHoy=function(v){return String(v.hoy||v.fecha_local||v.fecha||v.fecha_hora||v.created_at||'').slice(0,10)===hoy;};
     const hoyVentas=ventasTodas.filter(v=>esHoy(v)&&(String(v.origen||'').toLowerCase()==='app'||String(v.canal||'').toLowerCase()==='reparto'||String(v.canal||'').toLowerCase()==='app'));
     const hoyMovs=movs.filter(esHoy);
-    const repsConDatos=new Set();
-    stock.forEach(s=>repsConDatos.add(String(s.repartidor_id)));
-    hoyVentas.forEach(v=>repsConDatos.add(String(v.repartidor_id)));
-    hoyMovs.forEach(m=>{if(m.repartidor_id)repsConDatos.add(String(m.repartidor_id));});
-    reps.forEach(r=>{if(repsConDatos.has(String(r.id))) repsConDatos.add(String(r.id));});
-    const todosReps=reps.filter(r=>repsConDatos.has(String(r.id)));
+    const todosReps=reps.slice();
     hoyVentas.forEach(v=>{if(!todosReps.some(r=>String(r.id)===String(v.repartidor_id))) todosReps.push({id:v.repartidor_id,nombre:'Repartidor '+v.repartidor_id});});
     const elFiltros=document.getElementById('camFiltrosRep');
     if(elFiltros){
@@ -2510,7 +2505,7 @@ async function cargarCamionetaApp(){
       }).join('');
       const movHtml=movRep.slice(0,12).map(function(m){
         const p=prods.find(x=>String(x.id)===String(m.producto_id));
-        return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:#1e293b;border-radius:6px;margin:3px 0;font-size:12px"><span>'+camEsc(m.tipo_mov||'Movimiento')+' · '+camEsc(p?p.nombre:m.producto_id)+'</span><span>Llenas '+camNumero(m.llenas)+' / Vacías '+camNumero(m.vacias)+' / Cambios '+camNumero(m.defectuosas)+'</span></div>';
+        return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 8px;background:#1e293b;border-radius:6px;margin:3px 0;font-size:12px"><span>'+camEsc(m.fecha||'')+' · '+camEsc(m.tipo_mov||'Movimiento')+' · '+camEsc(p?p.nombre:m.producto_id)+'</span><span>Llenas '+camNumero(m.llenas)+' / Vacías '+camNumero(m.vacias)+' / Cambios '+camNumero(m.defectuosas)+'</span></div>';
       }).join('');
       const ventaHtml=lista.slice().reverse().map(function(v){
         const c=clientes.find(x=>String(x.id)===String(v.cliente_id));
