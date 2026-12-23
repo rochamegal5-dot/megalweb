@@ -789,9 +789,9 @@ try {
             ),
             movimiento AS (
               INSERT INTO movimientos_stock
-                (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
-              SELECT ${movId},'venta_app',${pidRaw},${rep},-${cantParaGuardar},${vaciasApp},${cambioApp},
-                ${'Venta APK: '+tipoApp},${vid},${fechaParaGuardar}
+             (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
+             SELECT ${movId},'venta_app',${pidRaw},${rep},(0 - (${cantParaGuardar}::integer)),${vaciasApp},${cambioApp},
+             ${'Venta APK: '+tipoApp},${vid},${fechaParaGuardar}
               FROM actualizado
               RETURNING id
             ),
