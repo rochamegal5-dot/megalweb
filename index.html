@@ -53,6 +53,28 @@ th[style*="#0f172a"], th[style*="#1e293b"], th[style*="#1f2937"]{
   color:#1f2937 !important;
 }
 #finUltimos b, #resUltimasVentas b{ color:#1f2937 !important; }
+
+/* Centro de vigilancia Megal */
+.cam-header{display:flex;justify-content:space-between;align-items:center;gap:16px;background:linear-gradient(120deg,#102a43,#14532d)!important;color:#fff!important;border:0}
+.cam-header h2{font-size:26px;font-weight:900;margin:5px 0}.cam-header p{color:#d1fae5;font-size:13px}
+.cam-eyebrow{font-size:10px;letter-spacing:2px;font-weight:900;color:#86efac}.cam-header-icon{font-size:42px;background:#ffffff18;padding:14px;border-radius:16px}
+.cam-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.cam-stat{margin:0;text-align:left}.cam-stat span,.cam-stat small{display:block;color:#64748b;font-size:11px}.cam-stat strong{display:block;font-size:27px;color:#14532d;margin:5px 0}
+.cam-section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:18px 2px 10px}.cam-section-title h3{font-size:17px;font-weight:900}.cam-section-title p{font-size:12px;color:#64748b;margin-top:3px}.cam-section-spaced{margin-top:24px}
+.cam-tag{font-size:11px;background:#dcfce7;color:#166534;padding:7px 10px;border-radius:20px;font-weight:800}
+.cam-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.cam-tile{margin:0;padding:10px;min-width:0}.cam-tile-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px}.cam-status{font-size:10px;padding:4px 7px;border-radius:20px;font-weight:800;white-space:nowrap}
+.cam-status-installed{background:#dcfce7;color:#166534}.cam-status-free{background:#e5e7eb;color:#475569}.cam-status-pending{background:#fef3c7;color:#92400e}
+.cam-screen{height:145px;margin-top:9px;border-radius:8px;background:linear-gradient(145deg,#0b1724,#1e293b);color:#cbd5e1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;text-align:center}
+.cam-screen-icon{font-size:27px;opacity:.8}.cam-screen strong{font-size:12px}.cam-screen small{font-size:10px;color:#94a3b8}.cam-tile-foot{display:flex;justify-content:space-between;margin-top:8px;color:#64748b;font-size:10px}
+.cam-independent-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cam-device{margin:0;padding:14px;display:grid;grid-template-columns:42px minmax(0,1fr);gap:10px;align-items:start}
+.cam-device-icon{font-size:27px;background:#f1f5f9;border-radius:10px;padding:7px;text-align:center}.cam-device-content p{font-size:12px;margin:7px 0 3px}.cam-device-content small{font-size:11px;color:#64748b}
+.cam-device-preview,.cam-lens-previews{grid-column:1/-1;min-height:100px;border-radius:8px;background:#17212b;color:#cbd5e1;display:flex;align-items:center;justify-content:center;gap:8px;font-size:24px}
+.cam-device-preview span{font-size:12px}.cam-lens-previews{display:grid;grid-template-columns:repeat(3,1fr);padding:8px;gap:6px;min-height:90px}.cam-lens-previews div{height:68px;border:1px dashed #64748b;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:9px;letter-spacing:.5px}
+.cam-footer-note{display:flex;gap:12px;align-items:flex-start;margin-top:18px;background:#f8fafc!important}.cam-lock{font-size:23px}.cam-footer-note p{font-size:12px;color:#475569;line-height:1.5;margin-top:4px}.cam-footnote{font-size:10px;color:#64748b;margin:8px 2px}
+@media(max-width:1050px){.cam-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.cam-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){.cam-grid,.cam-independent-grid{grid-template-columns:1fr}.cam-header h2{font-size:21px}.cam-screen{height:170px}.cam-section-title{align-items:flex-start;flex-direction:column}}
+
 /* Acceso Megal: la interfaz ERP permanece oculta hasta validar sesión */
 body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:none !important; }
 #megalLoginOverlay{position:fixed;inset:0;z-index:999999;background:#f1f5f9;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -866,28 +888,83 @@ function cargarMetaGuardadaOnce(){ if(_metaLoaded) return; _metaLoaded=true; car
 
 <!-- CAMARAS -->
 <div id="view-camaras" class="view-section hidden">
-  <div class="card" style="display:flex;justify-content:space-between;align-items:center">
-    <h3>📹 Cámaras - Monitoreo</h3>
-    <button onclick="abrirModalCamara()" style="background:#0ea5e9;color:white;padding:8px 16px;border:none;border-radius:8px;font-weight:bold">+ Nueva Cámara</button>
+  <div class="cam-header card">
+    <div>
+      <div class="cam-eyebrow">MEGAL · SEGURIDAD</div>
+      <h2>Centro de vigilancia</h2>
+      <p>Panel central para organizar y visualizar los equipos de seguridad del local.</p>
+    </div>
+    <div class="cam-header-icon">🛡️</div>
   </div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px" id="gridCamaras">
-    <div class="card" style="color:#64748b;text-align:center">Sin cámaras - Agregá la primera (ej: Mostrador, Depósito, Camioneta)</div>
+
+  <div class="cam-stats">
+    <div class="cam-stat card"><span>Canales DVR</span><strong>8</strong><small>Capacidad total</small></div>
+    <div class="cam-stat card"><span>Canales instalados</span><strong>4</strong><small>Video pendiente de conexión</small></div>
+    <div class="cam-stat card"><span>Equipos independientes</span><strong>2</strong><small>Solar + domo triple lente</small></div>
+    <div class="cam-stat card"><span>Vistas previstas</span><strong>12</strong><small>8 DVR + 1 solar + 3 domo*</small></div>
   </div>
+
+  <div class="cam-section-title">
+    <div><h3>📼 DVR Gadnic · XMEye</h3><p>Ocho canales preparados para el grabador.</p></div>
+    <span class="cam-tag">4 instaladas · 4 disponibles</span>
+  </div>
+  <div class="cam-grid" id="camDvrGrid">
+    <article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 1</b><span class="cam-status cam-status-installed">Instalada</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Cámara 1</strong><small>Señal pendiente de integración</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 01</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 2</b><span class="cam-status cam-status-installed">Instalada</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Cámara 2</strong><small>Señal pendiente de integración</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 02</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 3</b><span class="cam-status cam-status-installed">Instalada</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Cámara 3</strong><small>Señal pendiente de integración</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 03</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 4</b><span class="cam-status cam-status-installed">Instalada</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Cámara 4</strong><small>Señal pendiente de integración</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 04</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 5</b><span class="cam-status cam-status-free">Disponible</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Canal reservado</strong><small>Listo para futura cámara</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 05</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 6</b><span class="cam-status cam-status-free">Disponible</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Canal reservado</strong><small>Listo para futura cámara</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 06</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 7</b><span class="cam-status cam-status-free">Disponible</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Canal reservado</strong><small>Listo para futura cámara</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 07</span></div>
+    </article><article class="cam-tile card">
+      <div class="cam-tile-top"><b>Canal 8</b><span class="cam-status cam-status-free">Disponible</span></div>
+      <div class="cam-screen"><div class="cam-screen-icon">📹</div><strong>Canal reservado</strong><small>Listo para futura cámara</small></div>
+      <div class="cam-tile-foot"><span>Gadnic · XMEye</span><span>CH 08</span></div>
+    </article>
+  </div>
+
+  <div class="cam-section-title cam-section-spaced">
+    <div><h3>📡 Cámaras independientes</h3><p>Equipos que no dependen de los canales del DVR.</p></div>
+  </div>
+  <div class="cam-independent-grid">
+    <article class="cam-device card">
+      <div class="cam-device-icon">☀️</div><div class="cam-device-content"><div class="cam-tile-top"><b>Cámara solar 200W</b><span class="cam-status cam-status-pending">Por conectar</span></div><p>Genérica inalámbrica · alimentación solar.</p><small>Una vista reservada para video en vivo.</small></div>
+      <div class="cam-device-preview">📷 <span>Vista pendiente</span></div>
+    </article>
+    <article class="cam-device card">
+      <div class="cam-device-icon">🎥</div><div class="cam-device-content"><div class="cam-tile-top"><b>Domo triple lente</b><span class="cam-status cam-status-pending">Por conectar</span></div><p>Cámara independiente de tres lentes.</p><small>Se reservaron tres vistas, sujetas a compatibilidad.</small></div>
+      <div class="cam-lens-previews"><div> LENTE 1 </div><div> LENTE 2 </div><div> LENTE 3 </div></div>
+    </article>
+  </div>
+
+  <div class="cam-footer-note card">
+    <div class="cam-lock">🔒</div><div><b>Conexión segura pendiente</b><p>La estructura del módulo ya está preparada. No se configuraron direcciones IP, enlaces de video ni credenciales. La integración se realizará más adelante, sin exponer el DVR directamente a Internet.</p></div>
+  </div>
+  <p class="cam-footnote">* Las 12 vistas son la capacidad de diseño prevista. La cantidad real de transmisiones del domo dependerá de las funciones que admita el modelo.</p>
 </div>
 
-<div id="modalCamara" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.7);z-index:9999;display:flex;align-items:center;justify-content:center">
-  <div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px;width:90%;max-width:450px">
-    <h3 id="tituloModalCamara" style="margin-bottom:12px">Nueva Cámara</h3>
-    <input type="hidden" id="camId">
-    <div style="margin-bottom:10px"><label style="font-size:11px">Nombre * (Ej: Mostrador, Depósito, Entrada)</label><input type="text" id="camNombre" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
-    <div style="margin-bottom:10px"><label style="font-size:11px">URL Stream / IP / RTSP (o YouTube / MJPEG)</label><input type="text" id="camUrl" placeholder="http://192.168.1.10/stream o https://..." style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
-    <div style="margin-bottom:14px"><label style="font-size:11px">Ubicación</label><input type="text" id="camUbicacion" placeholder="Local, Depósito, Camioneta 1" style="width:100%;padding:8px;background:#0f172a;border:1px solid #334155;border-radius:6px;color:white;margin-top:4px"></div>
-    <div style="display:flex;gap:8px;justify-content:flex-end"><button onclick="cerrarModalCamara()" style="padding:8px 14px;background:#334155;color:white;border:none;border-radius:6px">Cancelar</button><button onclick="guardarCamara()" style="padding:8px 14px;background:#0ea5e9;color:white;border:none;border-radius:6px;font-weight:bold">Guardar</button></div>
-  </div>
-</div>
-
-
- <!-- MARKETING --> 
+<!-- MARKETING --> 
 <div id="view-marketing" class="view-section hidden">
   <div class="gps-tabs" style="background:#1e293b;padding:8px;display:flex;gap:8px;flex-wrap:wrap">
     <button id="btnMktCamp" onclick="cambiarTabMarketing('campanas')" style="background:#0ea5e9;color:white;padding:8px 14px;border:none;border-radius:8px;font-weight:bold">📢 Campañas</button>
@@ -3003,41 +3080,12 @@ async function guardarFinanza(){
 async function eliminarFinanza(id){ if(!confirm('¿Borrar movimiento?')) return; try{ await fetch(`${API}?table=finanzas&id=${id}`,{method:'DELETE'}); cargarFinanzas(); }catch(e){ alert(e.message); } }
 
 // --- CAMARAS ---
-async function cargarCamaras(){
-  try{
-    let r, j;
-    try{ r = await fetch(`${API}?table=camaras`,{cache:'no-store'}); j = await r.json(); }catch(e){ j={data:[]} }
-    camarasCache = j.data || JSON.parse(localStorage.getItem('megal_camaras')||'[]');
-    const grid = document.getElementById('gridCamaras');
-    if(!grid) return;
-    if(!camarasCache.length){ grid.innerHTML='<div class="card" style="color:#64748b;text-align:center">Sin cámaras - Agregá Mostrador, Depósito, etc</div>'; return; }
-    grid.innerHTML = camarasCache.map(c=>`
-      <div class="card" style="padding:8px">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>${c.nombre}</b><span style="font-size:10px;background:#1f2937;padding:2px 6px;border-radius:4px">${c.ubicacion||''}</span></div>
-        <div style="background:#000;border-radius:8px;height:180px;display:flex;align-items:center;justify-content:center;overflow:hidden">
-          ${c.url && c.url.startsWith('http') ? `<img src="${c.url}" style="width:100%;height:100%;object-fit:cover" onerror="this.parentElement.innerHTML='<span style=color:#64748b>Sin señal</span>'">` : `<span style="color:#64748b">📹 ${c.nombre}<br><small>${c.url||'Sin URL'}</small></span>`}
-        </div>
-        <div style="display:flex;gap:4px;margin-top:8px"><button onclick="editarCamara('${c.id}')" style="background:#334155;color:white;padding:4px 8px;border:none;border-radius:4px;flex:1">Editar</button><button onclick="eliminarCamara('${c.id}')" style="background:#ef4444;color:white;padding:4px 8px;border:none;border-radius:4px">X</button><button onclick="window.open('${c.url}','_blank')" style="background:#0ea5e9;color:white;padding:4px 8px;border:none;border-radius:4px;flex:1">Abrir</button></div>
-      </div>`).join('');
-  }catch(e){ console.error('cam error',e); }
+// Módulo visual preparado. La conexión de video y la administración de credenciales quedan para una etapa posterior.
+function cargarCamaras(){
+  const grid=document.getElementById('camDvrGrid');
+  if(!grid) return;
+  // Las ocho ranuras se muestran desde el HTML; no se solicitan streams ni se guardan credenciales.
 }
-function abrirModalCamara(){ document.getElementById('camId').value=''; document.getElementById('camNombre').value=''; document.getElementById('camUrl').value=''; document.getElementById('camUbicacion').value=''; document.getElementById('tituloModalCamara').textContent='Nueva Cámara'; document.getElementById('modalCamara').classList.remove('hidden'); document.getElementById('modalCamara').style.display='flex'; }
-function cerrarModalCamara(){ const m=document.getElementById('modalCamara'); m.classList.add('hidden'); m.style.display='none'; }
-function editarCamara(id){ const c=camarasCache.find(x=>x.id===id); if(!c) return; document.getElementById('camId').value=c.id; document.getElementById('camNombre').value=c.nombre; document.getElementById('camUrl').value=c.url||''; document.getElementById('camUbicacion').value=c.ubicacion||''; document.getElementById('tituloModalCamara').textContent='Editar Cámara'; document.getElementById('modalCamara').classList.remove('hidden'); document.getElementById('modalCamara').style.display='flex'; }
-async function guardarCamara(){
-  const id=document.getElementById('camId').value||'cam_'+Date.now();
-  const nombre=document.getElementById('camNombre').value.trim(); 
-  const url=document.getElementById('camUrl').value.trim(); 
-  const ubicacion=document.getElementById('camUbicacion').value.trim();
-  if(!nombre) return alert('Nombre obligatorio');
-  const obj={id,nombre,url,ubicacion};
-  try{ await fetch(`${API}?table=camaras`,{method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(obj)}); }catch(_){ }
-  let arr=JSON.parse(localStorage.getItem('megal_camaras')||'[]'); 
-  arr=arr.filter(x=>x.id!==id); arr.push(obj); 
-  localStorage.setItem('megal_camaras',JSON.stringify(arr));
-  cerrarModalCamara(); cargarCamaras();
-}
-async function eliminarCamara(id){ if(!confirm('¿Borrar cámara?')) return; try{ await fetch(`${API}?table=camaras&id=${id}`,{method:'DELETE'}); }catch(_){ } let arr=JSON.parse(localStorage.getItem('megal_camaras')||'[]'); arr=arr.filter(x=>x.id!==id); localStorage.setItem('megal_camaras',JSON.stringify(arr)); cargarCamaras(); }
 
 // --- MARKETING ---
 function cambiarTabMarketing(t){
