@@ -88,6 +88,7 @@ try {
     await sql`CREATE TABLE IF NOT EXISTS stock_ (id TEXT PRIMARY KEY, producto_id TEXT DEFAULT '', llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, defectuosas INTEGER DEFAULT 0)`;
     await sql`CREATE TABLE IF NOT EXISTS movimientos_stock (id TEXT PRIMARY KEY, tipo_mov TEXT DEFAULT '', producto_id TEXT DEFAULT '', repartidor_id TEXT DEFAULT '', llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, defectuosas INTEGER DEFAULT 0, observaciones TEXT DEFAULT '', referencia_id TEXT DEFAULT '', fecha TIMESTAMP DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS stock_deposito (id TEXT PRIMARY KEY, producto_id TEXT DEFAULT '', llenas INTEGER DEFAULT 0, vacias INTEGER DEFAULT 0, defectuosas INTEGER DEFAULT 0)`;
+    await sql`CREATE TABLE IF NOT EXISTS stock_deposito_historial (id BIGSERIAL PRIMARY KEY, fecha_hora TIMESTAMPTZ NOT NULL DEFAULT NOW(), fecha_local TEXT NOT NULL DEFAULT '', tipo_cierre TEXT NOT NULL DEFAULT '', stock JSONB NOT NULL DEFAULT '[]'::jsonb)`;
     await sql`CREATE TABLE IF NOT EXISTS cierres_caja (id SERIAL PRIMARY KEY, tipo TEXT, fecha TEXT, fecha_local TEXT, hoy TEXT, total_ventas DOUBLE PRECISION DEFAULT 0, cantidad_ventas INTEGER DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, efectivo_esperado DOUBLE PRECISION DEFAULT 0, efectivo_real DOUBLE PRECISION DEFAULT 0, diferencia DOUBLE PRECISION DEFAULT 0, nota TEXT DEFAULT '', canal TEXT DEFAULT 'mostrador')`;
     await sql`CREATE TABLE IF NOT EXISTS aperturas_camioneta (id TEXT PRIMARY KEY, repartidor_id TEXT NOT NULL, fecha TEXT NOT NULL, cambio_inicial DOUBLE PRECISION DEFAULT 0, creado_en TIMESTAMPTZ DEFAULT NOW())`;
     await sql`CREATE TABLE IF NOT EXISTS arqueos_camioneta (id TEXT PRIMARY KEY, repartidor_id TEXT NOT NULL, fecha TEXT NOT NULL, fecha_hora TIMESTAMPTZ DEFAULT NOW(), jornada_id TEXT DEFAULT '', total_ventas DOUBLE PRECISION DEFAULT 0, cantidad_ventas INTEGER DEFAULT 0, efectivo_operaciones INTEGER DEFAULT 0, efectivo_monto DOUBLE PRECISION DEFAULT 0, tarjeta_operaciones INTEGER DEFAULT 0, tarjeta_monto DOUBLE PRECISION DEFAULT 0, transferencia_operaciones INTEGER DEFAULT 0, transferencia_monto DOUBLE PRECISION DEFAULT 0, fiado_operaciones INTEGER DEFAULT 0, fiado_monto DOUBLE PRECISION DEFAULT 0, cambio_inicial DOUBLE PRECISION DEFAULT 0, efectivo_esperado DOUBLE PRECISION DEFAULT 0, efectivo_real DOUBLE PRECISION DEFAULT 0, diferencia DOUBLE PRECISION DEFAULT 0, nota TEXT DEFAULT '')`;
@@ -139,6 +140,7 @@ try {
       else if (table === 'aperturas_camioneta') rows = (await sql`SELECT * FROM aperturas_camioneta ORDER BY fecha DESC, creado_en DESC LIMIT 500`).rows;
       else if (table === 'arqueos_camioneta') rows = (await sql`SELECT * FROM arqueos_camioneta ORDER BY fecha_hora DESC LIMIT 500`).rows;
       else if (table === 'stock_deposito') rows = (await sql`SELECT * FROM stock_deposito ORDER BY producto_id`).rows;
+      else if (table === 'stock_deposito_historial') rows = (await sql`SELECT id,fecha_hora,fecha_local,tipo_cierre,stock FROM stock_deposito_historial ORDER BY fecha_hora DESC LIMIT 500`).rows;
       else if (table === 'jornadas') rows = (await sql`SELECT * FROM jornadas ORDER BY fecha DESC LIMIT 200`).rows;
       else if (table === 'stock_camioneta') rows = (await sql`SELECT * FROM stock_camioneta`).rows;
       else if (table === 'stock_') rows = (await sql`SELECT * FROM stock_`).rows;
@@ -171,6 +173,7 @@ try {
         else if (table === 'puntos_ref') await sql`DELETE FROM puntos_ref WHERE id=${id}`;
         else if (table === 'cierres') await sql`DELETE FROM cierres WHERE id=${id}`;
         else if (table === 'cierres_caja') await sql`DELETE FROM cierres_caja WHERE id=${parseInt(id)}`;
+        else if (table === 'stock_deposito_historial') { const borrado=await sql`DELETE FROM stock_deposito_historial WHERE id=${parseInt(id)} AND fecha_hora <= NOW() - INTERVAL '7 days' RETURNING id`; if(!borrado.rows.length) return res.status(409).json({ok:false,error:'El registro debe tener al menos 7 días para poder borrarse.'}); }
         else if (table === 'jornadas') await sql`DELETE FROM jornadas WHERE id=${id}`;
         else if (table === 'movimientos_stock') return res.status(409).json({ok:false,error:'Los movimientos de stock son auditoría y no se pueden borrar.'});
         else if (table === 'puntos_ruta') await sql`DELETE FROM puntos_ruta WHERE id=${id}`;
@@ -972,6 +975,22 @@ try {
       if (table === 'puntos_ref') { await sql`INSERT INTO puntos_ref (id, nombre, direccion, lat, lng, latitud, longitud) VALUES (${body.id}, ${body.nombre}, ${body.direccion||''}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}, ${parseFloat(body.lat||body.latitud)||0}, ${parseFloat(body.lng||body.longitud)||0}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre}, direccion=${body.direccion||''}`; return res.status(200).json({ ok: true }); }
       if (table === 'finanzas') { await sql`INSERT INTO finanzas (fecha, tipo, categoria, descripcion, monto, metodo_pago) VALUES (${body.fecha || new Date().toISOString().split('T')[0]}, ${body.tipo}, ${body.categoria}, ${body.descripcion}, ${parseFloat(body.monto) || 0}, ${body.metodo_pago || 'contado'})`; return res.status(200).json({ ok: true }); }
       if (table === 'cierres') { await sql`INSERT INTO cierres (id, repartidor_id, tipo, monto, detalle, total_vendido, fecha) VALUES (${body.id}, ${body.repartidor_id||''}, ${body.tipo||'parcial'}, ${parseFloat(body.monto)||0}, ${body.detalle||''}, ${parseFloat(body.total_vendido)||0}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET monto=${parseFloat(body.monto)||0}, tipo=${body.tipo||'parcial'}`; return res.status(200).json({ ok: true }); }
+      if (table === 'stock_deposito_historial') {
+        if (body.accion !== 'guardar_cierre') return res.status(400).json({ok:false,error:'Acción de historial no válida.'});
+        const fecha=String(body.fecha_local||body.fecha||'');
+        const tipo=String(body.tipo_cierre||'cierre');
+        const guardado=await sql`
+          INSERT INTO stock_deposito_historial (fecha_local,tipo_cierre,stock)
+          SELECT ${fecha},${tipo},
+            COALESCE(jsonb_agg(jsonb_build_object(
+              'producto_id',producto_id,'llenas',COALESCE(llenas,0),
+              'vacias',COALESCE(vacias,0),'defectuosas',COALESCE(defectuosas,0)
+            ) ORDER BY producto_id),'[]'::jsonb)
+          FROM stock_deposito
+          RETURNING id,fecha_hora
+        `;
+        return res.status(200).json({ok:true,id:guardado.rows[0].id,fecha_hora:guardado.rows[0].fecha_hora});
+      }
       if (table === 'cierres_caja') {
         await sql`INSERT INTO cierres_caja (tipo, fecha, fecha_local, hoy, total_ventas, cantidad_ventas, cambio_inicial, efectivo_esperado, efectivo_real, diferencia, nota, canal) VALUES (${body.tipo||'parcial'}, ${body.fecha||''}, ${body.fecha_local||''}, ${body.hoy||''}, ${parseFloat(body.total_ventas)||0}, ${parseInt(body.cantidad_ventas)||0}, ${parseFloat(body.cambio_inicial)||0}, ${parseFloat(body.efectivo_esperado)||0}, ${parseFloat(body.efectivo_real)||0}, ${parseFloat(body.diferencia)||0}, ${body.nota||''}, ${body.canal||'mostrador'})`;
         return res.status(200).json({ ok: true });
