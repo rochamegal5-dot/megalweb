@@ -607,7 +607,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
   <div id="camCierres" style="margin-top:12px;font-size:13px;color:#94a3b8"></div>
   <div id="informeCamionetaList" style="display:none"></div>
 </div>
-<div id="ventaDia" class="hidden"><h3>📊 Venta del día</h3><div id="vdFecha"></div><button onclick="cargarInformeVentaDia()">Actualizar</button><div class="card" id="vdResumen"></div><div class="card"><b>Pagos</b><div id="vdPagos"></div></div><div class="card"><b>Arqueo mostrador</b><div id="vdMostrador"></div></div><div class="card"><b>Arqueos camioneta</b><div id="vdCamionetas"></div></div><div class="card"><b>Stock depósito central al cierre</b><div id="vdStockDeposito"></div></div></div>
+<div id="ventaDia" class="hidden"><h3>📊 Venta del día</h3><div id="vdFecha"></div><button onclick="cargarInformeVentaDia()">Actualizar</button><div class="card" id="vdResumen"></div><div class="card"><b>Pagos</b><div id="vdPagos"></div></div><div class="card"><b>Arqueo mostrador</b><div id="vdMostrador"></div></div><div class="card"><b>Arqueos camioneta</b><div id="vdCamionetas"></div></div><div class="card"><b>Stock depósito central al cierre</b><div id="vdStockDeposito"></div></div><div class="card" style="margin-top:12px"><b>Historial de stock del depósito</b><div style="font-size:12px;color:#94a3b8;margin:4px 0">Cada arqueo o cierre guarda una fotografía. Los registros se pueden borrar únicamente después de 7 días.</div><div id="vdHistorialStock"></div></div></div>
 
 </div>
 
@@ -2540,7 +2540,7 @@ window.cargarInformeVentaDia=async function(){
 const put=(id,v)=>{let e=document.getElementById(id);if(e)e.innerHTML=v;},h=camFechaLocal(),n=v=>Number(v)||0,m=v=>'$'+n(v).toLocaleString('es-UY'),esc=v=>camEsc(v);
 try{
 const get=async t=>{const r=await fetch('/api/postgres?table='+t+'&t='+Date.now()),j=await r.json();if(!r.ok)throw Error(j.error||t);return j.data||[];};
-const z=await Promise.all(['ventas','cierres_caja','arqueos_camioneta','productos','stock_deposito','repartidores'].map(get)),v=z[0].filter(x=>String(x.hoy||x.fecha||'').slice(0,10)===h),show=v.filter(x=>String(x.canal||'').toLowerCase()==='mostrador'&&String(x.origen||'').toLowerCase()!=='app'),van=v.filter(x=>String(x.origen||'').toLowerCase()==='app'||['app','reparto'].includes(String(x.canal||'').toLowerCase())),c=z[1].filter(x=>String(x.fecha||'').slice(0,10)===h&&x.canal==='mostrador'),a=z[2].filter(x=>String(x.fecha||'').slice(0,10)===h),p=z[3],s=z[4],r=z[5];
+const z=await Promise.all(['ventas','cierres_caja','arqueos_camioneta','productos','stock_deposito','repartidores','stock_deposito_historial'].map(get)),v=z[0].filter(x=>String(x.hoy||x.fecha||'').slice(0,10)===h),show=v.filter(x=>String(x.canal||'').toLowerCase()==='mostrador'&&String(x.origen||'').toLowerCase()!=='app'),van=v.filter(x=>String(x.origen||'').toLowerCase()==='app'||['app','reparto'].includes(String(x.canal||'').toLowerCase())),c=z[1].filter(x=>String(x.fecha||'').slice(0,10)===h&&x.canal==='mostrador'),a=z[2].filter(x=>String(x.fecha||'').slice(0,10)===h),p=z[3],s=z[4],r=z[5];
 const pay={Efectivo:[0,0],Tarjeta:[0,0],Transferencia:[0,0],Fiado:[0,0]};v.forEach(x=>{let q=String(x.pago||x.metodo_pago||'').toLowerCase(),key=q.includes('fiad')||q==='credito'||String(x.estado||'').toLowerCase()==='pendiente'?'Fiado':q.includes('tarjeta')||q.includes('debito')?'Tarjeta':q.includes('transfer')?'Transferencia':'Efectivo',val=Math.max(0,n(x.total));if(val){pay[key][0]++;pay[key][1]+=val;}});
 const total=v.reduce((t,x)=>t+Math.max(0,n(x.total)),0),fmt=(name,val)=>'<div class="card"><small>'+name+'</small><h2>'+m(val)+'</h2></div>';
 put('vdFecha','Fecha: '+h+' · Mostrador: '+show.length+' ventas · Camioneta: '+van.length+' ventas');
@@ -2550,8 +2550,16 @@ put('vdMostrador',c.length?c.map(x=>'<p>Arqueo mostrador · Ventas '+m(x.total_v
 put('vdCamionetas',r.map(x=>{let q=a.find(y=>String(y.repartidor_id)===String(x.id)),sales=van.filter(y=>String(y.repartidor_id)===String(x.id)),sum=sales.reduce((t,y)=>t+n(y.total),0);return '<p><b>'+esc(x.nombre||x.nombre_completo||x.id)+'</b> · '+sales.length+' ventas · Total '+m(sum)+' · '+(q?'Cambio '+m(q.cambio_inicial)+' · Esperado '+m(q.efectivo_esperado)+' · Contado '+(q.efectivo_real==null?'Sin dato':m(q.efectivo_real))+' · Diferencia '+(q.diferencia==null?'Sin dato':m(q.diferencia)):'Sin arqueo hoy')+'</p>';}).join(''));
 let rows=s.map(x=>{let q=p.find(y=>String(y.id)===String(x.producto_id));return '<tr><td>'+esc(q?(q.nombre||q.descripcion):x.producto_id)+'</td><td>'+n(x.llenas)+'</td><td>'+n(x.vacias)+'</td><td>'+n(x.defectuosas)+'</td></tr>';}).join('');
 put('vdStockDeposito','<table style="width:100%"><tr><th>Producto</th><th>Llenas</th><th>Vacías</th><th>Defectuosas</th></tr>'+rows+'</table><small>Existencias de depósito central solamente; excluye camionetas.</small>');
+const hist=z[6]||[];
+put('vdHistorialStock',hist.length?hist.map(x=>{
+ const fecha=new Date(x.fecha_hora),dias=(Date.now()-fecha.getTime())/86400000,puede=dias>=7,items=Array.isArray(x.stock)?x.stock:[];
+ const detalle=items.map(q=>{const pr=p.find(y=>String(y.id)===String(q.producto_id));return '<div style="font-size:12px;padding:2px 0">'+esc(pr?(pr.nombre||pr.descripcion):q.producto_id)+' · Llenas '+n(q.llenas)+' · Vacías '+n(q.vacias)+' · Defectuosas '+n(q.defectuosas)+'</div>';}).join('');
+ return '<details style="border-bottom:1px solid #334155;padding:8px 0"><summary style="cursor:pointer">'+esc(fecha.toLocaleString('es-UY'))+' · '+esc(x.tipo_cierre)+' · '+items.length+' productos</summary>'+detalle+'<div style="margin-top:6px">'+(puede?'<button onclick="borrarHistorialStock('+Number(x.id)+')" style="background:#991b1b;color:white;border:0;border-radius:6px;padding:5px 9px">Borrar registro</button>':'<small style="color:#94a3b8">Disponible para borrar dentro de '+Math.max(1,Math.ceil(7-dias))+' día(s).</small>')+'</div></details>';
+}).join(''):'<small style="color:#94a3b8">Todavía no hay fotografías históricas de stock.</small>');
 }catch(e){put('vdResumen','No se pudo cargar: '+esc(e.message));}
 };
+window.borrarHistorialStock=async function(id){if(!confirm('¿Borrar esta fotografía histórica? Solo se permite después de 7 días.'))return;try{const r=await fetch('/api/postgres?table=stock_deposito_historial&id='+encodeURIComponent(id),{method:'DELETE'}),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||'No se pudo borrar');await cargarInformeVentaDia();}catch(e){alert(e.message);}};
+
 
   let _tipoCierreActual = 'parcial';
 let _datosCierreActual = null;
@@ -2652,7 +2660,11 @@ window.guardarCierreCaja = async function(){
   };
   try{
     await fetch('/api/postgres?table=finanzas', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
-    try{ await fetch('/api/postgres?table=cierres_caja', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)}); }catch(e){}
+    const cierreResp=await fetch('/api/postgres?table=cierres_caja', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload)});
+    if(!cierreResp.ok) throw new Error('No se pudo guardar el arqueo de caja.');
+    const stockResp=await fetch('/api/postgres?table=stock_deposito_historial', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accion:'guardar_cierre',fecha_local:_datosCierreActual.hoy,tipo_cierre:payload.tipo})});
+    const stockJson=await stockResp.json();
+    if(!stockResp.ok||!stockJson.ok) throw new Error(stockJson.error||'No se pudo guardar el historial del stock.');
     alert(_tipoCierreActual === 'final' ? '🔒 Cierre Final guardado. Día cerrado.' : '📋 Arqueo guardado. Podés seguir vendiendo.');
     document.getElementById('modalCierre').style.display = 'none';
     if(_tipoCierreActual === 'final'){
