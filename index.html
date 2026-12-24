@@ -3268,6 +3268,22 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
 })();
 </script>
 <script>
+window.cambiarTabVentas=function(t){
+  const m=document.getElementById('ventaMostrador');
+  const c=document.getElementById('ventaCamioneta');
+  const d=document.getElementById('ventaDia');
+  const b=[document.getElementById('tabVentaMostrador'),document.getElementById('tabVentaCamioneta'),document.getElementById('tabVentaDia')];
+  [m,c,d].forEach(x=>x&&x.classList.add('hidden'));
+  b.forEach(x=>x&&x.classList.remove('active'));
+  const k=t==='mostrador'?0:t==='camioneta'?1:2;
+  const panel=[m,c,d][k];
+  if(!panel)return;
+  panel.classList.remove('hidden');
+  if(b[k])b[k].classList.add('active');
+  if(k===0){cargarProductosParaVentas();cargarVentasHoy();actualizarReglaFlete();calcularTotalMostrador();}
+  else if(k===1){if(typeof cargarCamionetaApp==='function')cargarCamionetaApp();}
+  else if(typeof window.cargarInformeVentaDia==='function')window.cargarInformeVentaDia();
+};
 window.guardarVentaMostrador = async function(){
   try{
     const prodId = document.getElementById('vmProducto')?.value;
