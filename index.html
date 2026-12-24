@@ -3267,25 +3267,7 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
   checkSession();
 })();
 </script>
-</body>
-</html>
-+n(v).toLocaleString('es-UY'),esc=v=>camEsc(v);
-try{
-const get=async t=>(await (await fetch('/api/postgres?table='+t+'&t='+Date.now())).json()).data||[];
-const z=await Promise.all(['ventas','cierres_caja','arqueos_camioneta','productos','stock_deposito','repartidores'].map(get)),v=z[0].filter(x=>String(x.hoy||x.fecha||'').slice(0,10)===h),c=z[1].filter(x=>String(x.fecha||'').slice(0,10)===h&&x.canal==='mostrador'),a=z[2].filter(x=>String(x.fecha||'').slice(0,10)===h),p=z[3],s=z[4],r=z[5];
-const total=v.reduce((t,x)=>t+n(x.total),0),cash=v.filter(x=>!String(x.pago||'').toLowerCase().includes('fiad')&&!String(x.pago||'').toLowerCase().includes('transfer')&&!String(x.pago||'').toLowerCase().includes('tarjeta')&&x.estado!=='Pendiente').reduce((t,x)=>t+n(x.total),0),debt=v.filter(x=>String(x.pago||'').toLowerCase().includes('fiad')||x.estado==='Pendiente').reduce((t,x)=>t+n(x.total),0);
-put('vdFecha','Fecha: '+h);put('vdResumen','<b>Total vendido: '+m(total)+' · Efectivo: '+m(cash)+' · Fiado: '+m(debt)+'</b>');
-put('vdPagos','<p>Ventas registradas: '+v.length+'</p>');
-put('vdMostrador',c.length?c.map(x=>'<p>Arqueo mostrador · Esperado '+m(x.efectivo_esperado)+' · Contado '+(x.efectivo_real==null?'Sin dato':m(x.efectivo_real))+' · Diferencia '+(x.diferencia==null?'Sin dato':m(x.diferencia))+'</p>').join(''):'Sin arqueo de mostrador hoy.');
-put('vdCamionetas',r.map(x=>{let q=a.find(y=>String(y.repartidor_id)===String(x.id));return '<p>'+esc(x.nombre||x.nombre_completo||x.id)+' · '+(q?'Esperado '+m(q.efectivo_esperado)+' · Contado '+(q.efectivo_real==null?'Sin dato':m(q.efectivo_real)):'Sin arqueo')+'</p>';}).join(''));
-let rows=s.map(x=>{let q=p.find(y=>String(y.id)===String(x.producto_id));return '<tr><td>'+esc(q?(q.nombre||q.descripcion):x.producto_id)+'</td><td>'+n(x.llenas)+'</td><td>'+n(x.vacias)+'</td><td>'+n(x.defectuosas)+'</td></tr>';}).join('');
-put('vdStockDeposito','<table><tr><th>Producto</th><th>Llenas</th><th>Vacías</th><th>Defectuosas</th></tr>'+rows+'</table><small>Existencias de depósito central solamente; excluye camionetas.</small>');
-}catch(e){put('vdResumen','No se pudo cargar: '+esc(e.message));}
-};
-window.cambiarTabVentas=function(t){const m=document.getElementById('ventaMostrador'),c=document.getElementById('ventaCamioneta'),d=document.getElementById('ventaDia'),b=[document.getElementById('tabVentaMostrador'),document.getElementById('tabVentaCamioneta'),document.getElementById('tabVentaDia')];[m,c,d].forEach(x=>x&&x.classList.add('hidden'));b.forEach(x=>x&&x.classList.remove('active'));let k=t==='mostrador'?0:t==='camioneta'?1:2;[m,c,d][k].classList.remove('hidden');if(k===0){cargarProductosParaVentas();cargarVentasHoy();actualizarReglaFlete();calcularTotalMostrador();}else if(k===1)cargarCamionetaApp();else cargarInformeVentaDia();}; 
- 
-
-    
+<script>
 window.guardarVentaMostrador = async function(){
   try{
     const prodId = document.getElementById('vmProducto')?.value;
