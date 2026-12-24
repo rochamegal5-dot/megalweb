@@ -1649,7 +1649,16 @@ function calcularGananciaProd(){
   const mEl=document.getElementById('prodMargenTexto'); if(mEl){ mEl.textContent=margen.toFixed(1)+'%'; mEl.style.color=margen>=30?'#22c55e':margen>=15?'#f59e0b':'#ef4444'; }
 }
 
-function abrirModalProducto(){ 
+async function prepararProveedoresProducto(seleccion=''){
+  await cargarProveedores();
+  const sel=document.getElementById('prodProveedor');
+  if(!sel) return;
+  sel.innerHTML='<option value="">-- Sin proveedor --</option>'+provCache.map(pr=>`<option value="${pr.id}">${pr.nombre}</option>`).join('');
+  sel.value=seleccion==null?'':String(seleccion);
+}
+
+async function abrirModalProducto(){ 
+  await prepararProveedoresProducto('');
   document.getElementById('prodId').value=''; 
   document.getElementById('prodCodigo').value=''; 
   document.getElementById('prodNombre').value=''; 
@@ -1665,8 +1674,9 @@ function abrirModalProducto(){
   document.getElementById('modalProducto').style.display='flex'; 
 }
 
-function editarProducto(id){ 
-  const p=productosCache.find(x=>x.id===id); if(!p) return; 
+async function editarProducto(id){ 
+  const p=productosCache.find(x=>x.id===id); if(!p) return;
+  await prepararProveedoresProducto(p.proveedor_id||''); 
   document.getElementById('prodId').value=p.id; 
   document.getElementById('prodCodigo').value=p.id; 
   document.getElementById('prodNombre').value=p.nombre||''; 
@@ -1900,7 +1910,14 @@ async function cargarProveedores(){
   try{
     const r = await fetch(`${API}?table=proveedores`,{cache:'no-store'});
     const j = await r.json();
+    if(!r.ok) throw new Error('No se pudieron cargar los proveedores');
     provCache = j.data || [];
+    const selProd=document.getElementById('prodProveedor');
+    if(selProd){
+      const valorActual=selProd.value;
+      selProd.innerHTML='<option value="">-- Sin proveedor --</option>'+provCache.map(p=>`<option value="${p.id}">${p.nombre}</option>`).join('');
+      if(provCache.some(p=>String(p.id)===String(valorActual))) selProd.value=valorActual;
+    }
     const tbody = document.getElementById('tablaProveedores');
     if(!provCache.length){
       if(tbody) tbody.innerHTML = '<tr><td colspan="5" style="padding:12px;color:#64748b;text-align:center">Sin proveedores</td></tr>';
