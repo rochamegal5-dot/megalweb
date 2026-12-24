@@ -2537,63 +2537,20 @@ async function cargarCamionetaApp(){
 window.cargarCamionetaApp = cargarCamionetaApp;
     
 window.cargarInformeVentaDia=async function(){
-const put=(id,v)=>{let e=document.getElementById(id);if(e)e.innerHTML=v;},h=camFechaLocal(),n=v=>Number(v)||0,m=v=>' 
- 
-
-    
-window.guardarVentaMostrador = async function(){
-  try{
-    const prodId = document.getElementById('vmProducto')?.value;
-    let tipoOp = document.getElementById('ventaTipoOperacion')?.value || 'solo_gas';
-    if(String(prodId).toLowerCase().startsWith('fracc') || String(prodId).toLowerCase().startsWith('frac')){
-      tipoOp = 'fraccionado';
-    }
-    const cantidad = parseInt(document.getElementById('vmCant')?.value) || 1;
-    const precio = parseFloat(document.getElementById('vmPrecio')?.value) || 0;
-    const flete = parseFloat(document.getElementById('vmFlete')?.value) || 0;
-    const cliente = document.getElementById('vmCliente')?.value || 'Mostrador';
-    if(!prodId) return alert('Seleccioná producto');
-    if(String(prodId)==='11'&&getTipoCliente()==='mides') return alert('La garrafa de 11 kg no está habilitada para Particular MIDES.');
-
-    const id = 'V_' + Date.now();
-    const ahora = new Date();
-    const fechaISO = ahora.toISOString();
-    const fechaLocal = ahora.toLocaleString('es-UY');
-    const hoy = fechaISO.split('T')[0];
-    const total = cantidad * precio + flete;
-
-    let kg = 0;
-    if(String(prodId).toLowerCase().startsWith('fracc') || String(prodId).toLowerCase().startsWith('frac')){
-      const m = String(prodId).match(/([\d.]+)/);
-      kg = m ? parseFloat(m[0]) : NaN;
-    }
-
-    // Usá API_ERP que es /api/postgres, NO API solo
-    const API_VENTAS = (typeof API_ERP !== 'undefined' ? API_ERP : '/api/postgres');
-
-    // 1. ÚNICO descuento: lo hace el backend en /ventas
-    const rVenta = await fetch(API_VENTAS + '?table=ventas', {
-      method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({id, fecha:fechaISO, fecha_local:fechaLocal, hoy, tipo:tipoOp, tipo_cliente:getTipoCliente(), modo:getModoVenta(), canal:'mostrador', producto_id:prodId, cantidad, precio_unitario:precio, flete, total, cliente_nombre:cliente, pago:document.getElementById('vmPago')?.value||'contado', estado:(document.getElementById('vmPago')?.value==='fiado'?'Pendiente':'Cobrado'), kilos:kg})
-    });
-    const jVenta = await rVenta.json();
-    console.log('VENTA', jVenta);
-    if(!rVenta.ok || jVenta.ok===false) throw new Error(jVenta.error || 'No se pudo registrar la venta ni actualizar el stock.');
-
-    // 2. NO llamar a ajustarStockAutomatico para fraccionado, el backend ya descontó
-    // Si es 11/13/45, el backend también ya descontó llenas/vacias, por eso lo sacamos
-    // const res = await ajustarStockAutomatico(...); // <- BORRADO, era el doble descuento
-
-    // El backend registra la venta y su ingreso financiero en una sola operación.
-
-    alert(`✅ Venta $${total} - ${cantidad}x ${kg}kg (${tipoOp}) - Stock actualizado`);
-
-    // 4. Recargar TODO después del alert, con anti-caché
-    await cargarVentasHoy();
-    await cargarStock();
-    if(typeof cargarTuboEnUso === 'function') await cargarTuboEnUso();
-
-  }catch(e){ console.error(e); alert('❌ Error: '+e.message); }
+const put=(id,v)=>{let e=document.getElementById(id);if(e)e.innerHTML=v;},h=camFechaLocal(),n=v=>Number(v)||0,m=v=>'$'+n(v).toLocaleString('es-UY'),esc=v=>camEsc(v);
+try{
+const get=async t=>{const r=await fetch('/api/postgres?table='+t+'&t='+Date.now()),j=await r.json();if(!r.ok)throw Error(j.error||t);return j.data||[];};
+const z=await Promise.all(['ventas','cierres_caja','arqueos_camioneta','productos','stock_deposito','repartidores'].map(get)),v=z[0].filter(x=>String(x.hoy||x.fecha||'').slice(0,10)===h),show=v.filter(x=>String(x.canal||'').toLowerCase()==='mostrador'&&String(x.origen||'').toLowerCase()!=='app'),van=v.filter(x=>String(x.origen||'').toLowerCase()==='app'||['app','reparto'].includes(String(x.canal||'').toLowerCase())),c=z[1].filter(x=>String(x.fecha||'').slice(0,10)===h&&x.canal==='mostrador'),a=z[2].filter(x=>String(x.fecha||'').slice(0,10)===h),p=z[3],s=z[4],r=z[5];
+const pay={Efectivo:[0,0],Tarjeta:[0,0],Transferencia:[0,0],Fiado:[0,0]};v.forEach(x=>{let q=String(x.pago||x.metodo_pago||'').toLowerCase(),key=q.includes('fiad')||q==='credito'||String(x.estado||'').toLowerCase()==='pendiente'?'Fiado':q.includes('tarjeta')||q.includes('debito')?'Tarjeta':q.includes('transfer')?'Transferencia':'Efectivo',val=Math.max(0,n(x.total));if(val){pay[key][0]++;pay[key][1]+=val;}});
+const total=v.reduce((t,x)=>t+Math.max(0,n(x.total)),0),fmt=(name,val)=>'<div class="card"><small>'+name+'</small><h2>'+m(val)+'</h2></div>';
+put('vdFecha','Fecha: '+h+' · Mostrador: '+show.length+' ventas · Camioneta: '+van.length+' ventas');
+put('vdResumen','<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">'+fmt('Total vendido',total)+fmt('Mostrador',show.reduce((t,x)=>t+n(x.total),0))+fmt('Camioneta APP',van.reduce((t,x)=>t+n(x.total),0))+fmt('Efectivo',pay.Efectivo[1])+fmt('Tarjeta',pay.Tarjeta[1])+fmt('Transferencia',pay.Transferencia[1])+fmt('Fiado / pendiente',pay.Fiado[1])+'</div>');
+put('vdPagos','<table style="width:100%"><tr><th>Medio</th><th>Operaciones</th><th>Importe</th></tr>'+Object.keys(pay).map(k=>'<tr><td>'+k+'</td><td>'+pay[k][0]+'</td><td>'+m(pay[k][1])+'</td></tr>').join('')+'</table>');
+put('vdMostrador',c.length?c.map(x=>'<p>Arqueo mostrador · Ventas '+m(x.total_ventas)+' · Cambio inicial '+m(x.cambio_inicial)+' · Esperado '+m(x.efectivo_esperado)+' · Contado '+(x.efectivo_real==null?'Sin dato':m(x.efectivo_real))+' · Diferencia '+(x.diferencia==null?'Sin dato':m(x.diferencia))+'</p>').join(''):'Sin arqueo de mostrador hoy.');
+put('vdCamionetas',r.map(x=>{let q=a.find(y=>String(y.repartidor_id)===String(x.id)),sales=van.filter(y=>String(y.repartidor_id)===String(x.id)),sum=sales.reduce((t,y)=>t+n(y.total),0);return '<p><b>'+esc(x.nombre||x.nombre_completo||x.id)+'</b> · '+sales.length+' ventas · Total '+m(sum)+' · '+(q?'Cambio '+m(q.cambio_inicial)+' · Esperado '+m(q.efectivo_esperado)+' · Contado '+(q.efectivo_real==null?'Sin dato':m(q.efectivo_real))+' · Diferencia '+(q.diferencia==null?'Sin dato':m(q.diferencia)):'Sin arqueo hoy')+'</p>';}).join(''));
+let rows=s.map(x=>{let q=p.find(y=>String(y.id)===String(x.producto_id));return '<tr><td>'+esc(q?(q.nombre||q.descripcion):x.producto_id)+'</td><td>'+n(x.llenas)+'</td><td>'+n(x.vacias)+'</td><td>'+n(x.defectuosas)+'</td></tr>';}).join('');
+put('vdStockDeposito','<table style="width:100%"><tr><th>Producto</th><th>Llenas</th><th>Vacías</th><th>Defectuosas</th></tr>'+rows+'</table><small>Existencias de depósito central solamente; excluye camionetas.</small>');
+}catch(e){put('vdResumen','No se pudo cargar: '+esc(e.message));}
 };
 
   let _tipoCierreActual = 'parcial';
