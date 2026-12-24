@@ -500,9 +500,9 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
  <!-- VENTAS -->  
 <div id="view-ventas" class="view-section hidden">
   <div style="display:flex;gap:8px;margin-bottom:12px">
-<button id="tabVentaMostrador" onclick="cambiarTabVentas('mostrador')" style="background:#0ea5e9;color:white;padding:8px 16px;border:none;border-radius:8px;font-weight:bold">🏪 Mostrador</button>
-<button id="tabVentaCamioneta" onclick="cambiarTabVentas('camioneta')" style="background:#1f2937;color:#94a3b8;padding:8px 16px;border:none;border-radius:8px">🚚 Camioneta APP</button>
-<button id="tabVentaDia" onclick="cambiarTabVentas('dia')" style="background:#1f2937;color:#94a3b8;padding:8px 16px;border:none;border-radius:8px">📊 Venta del día</button>
+<button id="tabVentaMostrador" type="button" onclick="window.cambiarTabVentas('mostrador');return false;" style="background:#0ea5e9;color:white;padding:8px 16px;border:none;border-radius:8px;font-weight:bold">🏪 Mostrador</button>
+<button id="tabVentaCamioneta" type="button" onclick="window.cambiarTabVentas('camioneta');return false;" style="background:#1f2937;color:#94a3b8;padding:8px 16px;border:none;border-radius:8px">🚚 Camioneta APP</button>
+<button id="tabVentaDia" type="button" onclick="window.cambiarTabVentas('dia');return false;" style="background:#1f2937;color:#94a3b8;padding:8px 16px;border:none;border-radius:8px">📊 Venta del día</button>
  </div>
 
   <div id="ventaMostrador">
@@ -3269,20 +3269,31 @@ window.cargarDatosConciliacion = window.cargarDatosConciliacionStock;
 </script>
 <script>
 window.cambiarTabVentas=function(t){
-  const m=document.getElementById('ventaMostrador');
-  const c=document.getElementById('ventaCamioneta');
-  const d=document.getElementById('ventaDia');
-  const b=[document.getElementById('tabVentaMostrador'),document.getElementById('tabVentaCamioneta'),document.getElementById('tabVentaDia')];
-  [m,c,d].forEach(x=>x&&x.classList.add('hidden'));
-  b.forEach(x=>x&&x.classList.remove('active'));
-  const k=t==='mostrador'?0:t==='camioneta'?1:2;
-  const panel=[m,c,d][k];
-  if(!panel)return;
+  const ids=['ventaMostrador','ventaCamioneta','ventaDia'];
+  const botones=['tabVentaMostrador','tabVentaCamioneta','tabVentaDia'];
+  const k=({mostrador:0,camioneta:1,dia:2})[t];
+  if(k===undefined){console.error('Pestaña de ventas desconocida:',t);return;}
+  const panel=document.getElementById(ids[k]);
+  if(!panel){console.error('No se encontró el panel de ventas:',ids[k]);return;}
+  ids.forEach(id=>{const el=document.getElementById(id);if(el)el.classList.add('hidden');});
+  botones.forEach((id,i)=>{
+    const btn=document.getElementById(id);
+    if(btn){btn.classList.toggle('active',i===k);btn.setAttribute('aria-selected',i===k?'true':'false');}
+  });
   panel.classList.remove('hidden');
-  if(b[k])b[k].classList.add('active');
-  if(k===0){cargarProductosParaVentas();cargarVentasHoy();actualizarReglaFlete();calcularTotalMostrador();}
-  else if(k===1){if(typeof cargarCamionetaApp==='function')cargarCamionetaApp();}
-  else if(typeof window.cargarInformeVentaDia==='function')window.cargarInformeVentaDia();
+  panel.style.display='';
+  try{
+    if(k===0){
+      if(typeof window.cargarProductosParaVentas==='function')window.cargarProductosParaVentas();
+      if(typeof window.cargarVentasHoy==='function')window.cargarVentasHoy();
+      if(typeof window.actualizarReglaFlete==='function')window.actualizarReglaFlete();
+      if(typeof window.calcularTotalMostrador==='function')window.calcularTotalMostrador();
+    }else if(k===1){
+      if(typeof window.cargarCamionetaApp==='function')window.cargarCamionetaApp();
+    }else if(typeof window.cargarInformeVentaDia==='function'){
+      window.cargarInformeVentaDia();
+    }
+  }catch(error){console.error('Error al cargar la pestaña de ventas:',error);}
 };
 window.guardarVentaMostrador = async function(){
   try{
