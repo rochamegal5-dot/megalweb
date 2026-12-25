@@ -27,9 +27,12 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "GET") {
-    const mode = req.query?.["hub.mode"];
-    const token = req.query?.["hub.verify_token"];
-    const challenge = req.query?.["hub.challenge"];
+    // Parsear desde la URL original evita diferencias del parser de Vercel
+    // con parámetros que contienen puntos (hub.mode, hub.verify_token, etc.).
+    const requestUrl = new URL(req.url || "/", `https://${req.headers?.host || "localhost"}`);
+    const mode = requestUrl.searchParams.get("hub.mode") ?? req.query?.["hub.mode"];
+    const token = requestUrl.searchParams.get("hub.verify_token") ?? req.query?.["hub.verify_token"];
+    const challenge = requestUrl.searchParams.get("hub.challenge") ?? req.query?.["hub.challenge"];
     const expected = String(process.env.WHATSAPP_VERIFY_TOKEN || "");
     if (mode === "subscribe" && expected.length >= 24 && safeEqualText(token, expected)) {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
