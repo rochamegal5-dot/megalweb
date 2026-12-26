@@ -1347,8 +1347,8 @@ async function editarPunto(id, tabla='puntos_ref'){
   const lat=Number(p.lat??p.latitud), lng=Number(p.lng??p.longitud);
   const estados=['Comercio','Local','Encontrado','Cliente','Depósito','Casa','Taller','Otro'];
   const estadoActual=tabla==='puntos_ruta'?(p.tipo||p.categoria||'Encontrado'):((String(p.direccion||'').split(' - ')[0])||'Comercio');
-  const opciones=estados.map((e,i)=>(e.toLowerCase()===String(estadoActual).toLowerCase()?'▶ ':'')+(i+1)+'. '+e).join('\\n');
-  const seleccion=prompt('Estado del punto:\\n'+opciones+'\\n\\nEscribí el número (1-'+estados.length+') o el nombre:',estadoActual);
+  const opciones=estados.map((e,i)=>(e.toLowerCase()===String(estadoActual).toLowerCase()?'▶ ':'')+(i+1)+'. '+e).join('\n');
+  const seleccion=prompt('Estado del punto:\n'+opciones+'\n\nEscribí el número (1-'+estados.length+') o el nombre:',estadoActual);
   if(seleccion===null) return;
   const estado=estados.find((e,i)=>String(i+1)===seleccion.trim())||estados.find(e=>e.toLowerCase()===seleccion.trim().toLowerCase());
   if(!estado) return alert('Estado no válido.');
