@@ -976,19 +976,26 @@ function cargarMetaGuardadaOnce(){ if(_metaLoaded) return; _metaLoaded=true; car
   <button onclick="abrirModalMarketing()" style="background:#16a34a;color:white;padding:8px 14px;border:0;border-radius:8px;font-weight:bold;margin-left:auto">+ Nueva Campaña</button>
  </div>
  <div id="tabMktWhatsApp">
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-bottom:12px">
-   <div class="card" style="margin:0"><small style="color:#64748b">NÚMERO COMERCIAL</small><div style="font-size:22px;font-weight:900;margin-top:5px">091 434 630</div><small>WhatsApp Business del local</small></div>
-   <div class="card" style="margin:0"><small style="color:#64748b">CONEXIÓN</small><div style="font-size:18px;font-weight:900;color:#b45309;margin-top:8px">Pendiente</div><small>Falta vincular Meta Business Platform</small></div>
-   <div class="card" style="margin:0"><small style="color:#64748b">BANDEJA</small><div style="font-size:22px;font-weight:900;margin-top:5px">Preparada</div><small>Conversaciones al conectar</small></div>
-  </div>
-  <div class="card">
-   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px"><div><h3>💬 Bandeja de conversaciones</h3><small style="color:#64748b">Diseño preparado; todavía no recibe ni envía mensajes.</small></div><span style="background:#fef3c7;color:#92400e;padding:6px 10px;border-radius:20px;font-size:11px;font-weight:800">Integración pendiente</span></div>
-   <div style="display:grid;grid-template-columns:minmax(220px,.85fr) minmax(280px,1.6fr);gap:10px">
-    <div style="border:1px solid #cbd5e1;border-radius:10px;min-height:300px;padding:12px;background:#f8fafc"><input id="mktBuscarConversacion" type="search" placeholder="Buscar nombre o teléfono" style="width:100%;margin-bottom:10px" disabled><div style="padding:22px 10px;text-align:center;color:#64748b"><div style="font-size:28px">📭</div><b>No hay conversaciones conectadas</b><p style="font-size:12px;margin-top:6px">La bandeja se completará al vincular el número con la plataforma oficial.</p></div></div>
-    <div style="border:1px solid #cbd5e1;border-radius:10px;min-height:300px;padding:12px;display:flex;flex-direction:column;background:#fff"><div style="border-bottom:1px solid #e2e8f0;padding-bottom:10px"><b>Conversación</b><div style="font-size:11px;color:#64748b">Seleccioná un contacto cuando la conexión esté activa.</div></div><div style="flex:1;display:flex;align-items:center;justify-content:center;text-align:center;color:#64748b;padding:20px"><div><div style="font-size:34px">💬</div><b>Sin conversación seleccionada</b><p style="font-size:12px;margin-top:5px">Aquí se verán mensajes recibidos, enviados y archivos.</p></div></div><div style="display:flex;gap:6px;border-top:1px solid #e2e8f0;padding-top:10px"><input id="mktRespuestaChat" placeholder="Escribí una respuesta..." style="flex:1;min-width:0" disabled><button disabled style="background:#94a3b8;color:white;border:0;border-radius:8px;padding:8px 12px">Enviar</button></div></div>
+  <div class="card" style="border-left:4px solid #16a34a">
+   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+    <div><h3>💬 WhatsApp Business</h3><p style="font-size:13px;color:#64748b;margin-top:5px">Acceso disponible desde cualquier computadora que tenga Megal abierto.</p></div>
+    <button type="button" onclick="abrirWhatsAppWeb()" style="background:#16a34a;color:white;padding:11px 16px;border:0;border-radius:9px;font-weight:800;cursor:pointer">Abrir WhatsApp Web ↗</button>
    </div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:14px">
+    <div style="padding:12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:9px"><b style="color:#166534">Tu número comercial</b><div style="font-size:20px;font-weight:900;margin-top:5px">091 434 630</div><small style="color:#166534">Se mantiene en el teléfono y WhatsApp Business.</small></div>
+    <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px"><b>Cómo funciona en otras PC</b><p style="font-size:12px;color:#475569;margin-top:5px">En cada computadora, la primera vez se vincula escaneando el QR desde el teléfono. Luego queda recordada en ese navegador.</p></div>
+   </div>
+   <div style="margin-top:14px;padding:12px;border:1px solid #e2e8f0;border-radius:9px">
+    <h4>Preparar un mensaje para WhatsApp</h4>
+    <label for="mktWaTelefono" style="display:block;font-size:12px;margin:9px 0 4px">Teléfono del cliente (opcional, con código de país)</label>
+    <input id="mktWaTelefono" type="tel" placeholder="Ej.: 59891434789" style="width:100%;padding:9px">
+    <label for="mktWaMensaje" style="display:block;font-size:12px;margin:9px 0 4px">Mensaje</label>
+    <textarea id="mktWaMensaje" rows="4" placeholder="Escribí la promoción o el mensaje..." style="width:100%;padding:9px;box-sizing:border-box"></textarea>
+    <button type="button" onclick="compartirWhatsAppMarketing()" style="background:#0f766e;color:white;padding:9px 14px;border:0;border-radius:8px;font-weight:bold;margin-top:9px;cursor:pointer">Continuar en WhatsApp</button>
+    <small style="display:block;color:#64748b;margin-top:7px">Megal prepara el texto y abre WhatsApp. Vos revisás y pulsás Enviar. Los chats no se guardan en Megal.</small>
+   </div>
+   <div style="margin-top:10px;padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;font-size:12px">Importante: cada computadora debe vincularse una sola vez con el QR. La sesión es propia de cada navegador; no se comparte automáticamente entre computadoras. No se usa la API paga ni se modifica la conexión del teléfono.</div>
   </div>
-  <div class="card"><h4>⚡ Respuestas rápidas</h4><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Espacio previsto para guardar respuestas frecuentes.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px"><div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><b>Horarios</b><p style="font-size:11px;color:#64748b">Horario de atención del local.</p></div><div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><b>Precios y productos</b><p style="font-size:11px;color:#64748b">Garrafas y disponibilidad.</p></div><div style="padding:10px;border:1px solid #cbd5e1;border-radius:8px"><b>Envíos</b><p style="font-size:11px;color:#64748b">Información sobre reparto y pedidos.</p></div></div></div>
  </div>
  <div id="tabMktCampanas" class="hidden"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px"><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CAMPAÑAS ACTIVAS</p><b id="mktActivas" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CLIENTES EN BASE</p><b id="mktAlcance" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CONVERSIONES</p><b id="mktConv" style="font-size:22px">0</b></div></div><div class="card"><h3>📢 Campañas de marketing</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Planificación y seguimiento. El envío por WhatsApp se habilitará al conectar Meta.</p><div id="listaCampanas" style="display:grid;gap:8px"></div></div></div>
  <div id="tabMktClientes" class="hidden"><div class="card"><h3>👥 Segmentos de clientes</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Clasificación basada en los clientes registrados en Megal.</p><div id="mktSegmentos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"></div></div><div class="card"><h4>Preparar campaña para un segmento</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px"><select id="mktSegmentoSel"><option value="todos">Todos los clientes</option><option value="consumidor_final">Consumidor final</option><option value="comercio">Comercios</option><option value="comercio_especial">Comercio especial</option><option value="mides">MIDES</option><option value="comercio_mides">Comercio MIDES</option></select><textarea id="mktMensaje" rows="2" placeholder="Escribí el texto de la campaña..." style="width:100%"></textarea></div><button onclick="enviarMktMasivo()" style="background:#0f766e;color:white;padding:9px 14px;border:0;border-radius:8px;font-weight:bold;margin-top:8px">Preparar borrador</button><div id="mktPreviewEnvio" style="margin-top:8px;font-size:12px;color:#475569"></div><p style="font-size:11px;color:#92400e;margin-top:8px">Este botón solo prepara una vista previa. No envía mensajes ni contacta clientes.</p></div></div>
@@ -3079,6 +3086,22 @@ function cargarCamaras(){
 }
 
 // --- MARKETING ---
+function abrirWhatsAppWeb(){
+  const w=window.open('https://web.whatsapp.com/','_blank','noopener');
+  if(!w) alert('El navegador bloqueó la ventana. Permití ventanas emergentes para Megal e intentá nuevamente.');
+}
+function compartirWhatsAppMarketing(){
+  const mensaje=document.getElementById('mktWaMensaje')?.value.trim()||'';
+  if(!mensaje) return alert('Escribí primero el mensaje.');
+  let telefono=(document.getElementById('mktWaTelefono')?.value||'').replace(/\\D/g,'');
+  if(telefono.startsWith('0')) telefono='598'+telefono.slice(1);
+  const url=telefono
+    ? 'https://wa.me/'+telefono+'?text='+encodeURIComponent(mensaje)
+    : 'https://wa.me/?text='+encodeURIComponent(mensaje);
+  const w=window.open(url,'_blank','noopener');
+  if(!w) alert('El navegador bloqueó la ventana. Permití ventanas emergentes para Megal e intentá nuevamente.');
+}
+
 function cambiarTabMarketing(t){
  const tabs={whatsapp:'tabMktWhatsApp',campanas:'tabMktCampanas',clientes:'tabMktClientes',promos:'tabMktPromos',config:'tabMktConfig'};
  Object.values(tabs).forEach(id=>document.getElementById(id)?.classList.add('hidden'));
