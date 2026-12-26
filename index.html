@@ -997,7 +997,32 @@ function cargarMetaGuardadaOnce(){ if(_metaLoaded) return; _metaLoaded=true; car
    <div style="margin-top:10px;padding:10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#92400e;font-size:12px">Importante: cada computadora debe vincularse una sola vez con el QR. La sesión es propia de cada navegador; no se comparte automáticamente entre computadoras. No se usa la API paga ni se modifica la conexión del teléfono.</div>
   </div>
  </div>
- <div id="tabMktCampanas" class="hidden"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px"><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CAMPAÑAS ACTIVAS</p><b id="mktActivas" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CLIENTES EN BASE</p><b id="mktAlcance" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CONVERSIONES</p><b id="mktConv" style="font-size:22px">0</b></div></div><div class="card"><h3>📢 Campañas de marketing</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Planificación y seguimiento. El envío por WhatsApp se habilitará al conectar Meta.</p><div id="listaCampanas" style="display:grid;gap:8px"></div></div></div>
+ <div id="tabMktCampanas" class="hidden"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px"><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CAMPAÑAS ACTIVAS</p><b id="mktActivas" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CLIENTES EN BASE</p><b id="mktAlcance" style="font-size:22px">0</b></div><div class="card" style="text-align:center"><p style="font-size:11px;color:#64748b">CONVERSIONES</p><b id="mktConv" style="font-size:22px">0</b></div></div><div class="card" style="border-left:4px solid #16a34a">
+<h3>🧰 Preparar publicación gratuita</h3>
+<p style="font-size:12px;color:#64748b;margin:5px 0 12px">Creá un mismo mensaje para Facebook, Instagram y WhatsApp. No se contratan anuncios ni se envía nada automáticamente.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px">
+ <div><label for="mktPostTitulo" style="font-size:12px;font-weight:700">Título de la campaña</label><input id="mktPostTitulo" placeholder="Ej.: Promo de garrafas" style="width:100%;margin-top:4px"></div>
+ <div><label for="mktPostOferta" style="font-size:12px;font-weight:700">Oferta o beneficio</label><input id="mktPostOferta" placeholder="Ej.: Consultá por nuestras promociones" style="width:100%;margin-top:4px"></div>
+</div>
+<div style="margin-top:9px"><label for="mktPostDetalle" style="font-size:12px;font-weight:700">Texto y detalles</label><textarea id="mktPostDetalle" rows="4" placeholder="Describí la promoción, productos, condiciones y vigencia..." style="width:100%;margin-top:4px;padding:9px;box-sizing:border-box"></textarea></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;margin-top:9px">
+ <div><label for="mktPostContacto" style="font-size:12px;font-weight:700">Contacto que aparecerá</label><input id="mktPostContacto" value="091 796 403 · 4472 7698" style="width:100%;margin-top:4px"></div>
+ <div><label for="mktPostDireccion" style="font-size:12px;font-weight:700">Dirección</label><input id="mktPostDireccion" value="Avda. Brasil entre Rincón y 25 de Agosto, Rocha" style="width:100%;margin-top:4px"></div>
+</div>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+ <button type="button" onclick="generarTextoCampana()" style="background:#166534;color:white;padding:9px 13px;border:0;border-radius:8px;font-weight:800">Generar publicación</button>
+ <button type="button" onclick="copiarTextoCampana()" style="background:#475569;color:white;padding:9px 13px;border:0;border-radius:8px;font-weight:800">Copiar texto</button>
+</div>
+<label for="mktPostResultado" style="display:block;font-size:12px;font-weight:700;margin-top:12px">Vista previa para las tres redes</label>
+<textarea id="mktPostResultado" rows="7" placeholder="La publicación preparada aparecerá aquí..." style="width:100%;margin-top:4px;padding:9px;box-sizing:border-box"></textarea>
+<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+ <button type="button" onclick="abrirRedSocialMkt('facebook')" style="background:#1877f2;color:white;padding:9px 13px;border:0;border-radius:8px;font-weight:800">Abrir Facebook ↗</button>
+ <button type="button" onclick="abrirRedSocialMkt('instagram')" style="background:#c13584;color:white;padding:9px 13px;border:0;border-radius:8px;font-weight:800">Abrir Instagram ↗</button>
+ <button type="button" onclick="compartirTextoCampanaWhatsApp()" style="background:#16a34a;color:white;padding:9px 13px;border:0;border-radius:8px;font-weight:800">Compartir por WhatsApp ↗</button>
+</div>
+<p style="font-size:11px;color:#92400e;margin-top:9px">Facebook e Instagram se abren para que publiques desde tu cuenta. Para una foto, elegila allí desde el dispositivo. WhatsApp abre el mensaje preparado y vos confirmás el envío. No se guardan conversaciones ni se usa la API paga.</p>
+</div>
+<div class="card"><h3>📢 Campañas de marketing</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Prepará campañas orgánicas gratuitas y compartilas manualmente en Facebook, Instagram y WhatsApp.</p><div id="listaCampanas" style="display:grid;gap:8px"></div></div></div>
  <div id="tabMktClientes" class="hidden"><div class="card"><h3>👥 Segmentos de clientes</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Clasificación basada en los clientes registrados en Megal.</p><div id="mktSegmentos" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px"></div></div><div class="card"><h4>Preparar campaña para un segmento</h4><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px"><select id="mktSegmentoSel"><option value="todos">Todos los clientes</option><option value="consumidor_final">Consumidor final</option><option value="comercio">Comercios</option><option value="comercio_especial">Comercio especial</option><option value="mides">MIDES</option><option value="comercio_mides">Comercio MIDES</option></select><textarea id="mktMensaje" rows="2" placeholder="Escribí el texto de la campaña..." style="width:100%"></textarea></div><button onclick="enviarMktMasivo()" style="background:#0f766e;color:white;padding:9px 14px;border:0;border-radius:8px;font-weight:bold;margin-top:8px">Preparar borrador</button><div id="mktPreviewEnvio" style="margin-top:8px;font-size:12px;color:#475569"></div><p style="font-size:11px;color:#92400e;margin-top:8px">Este botón solo prepara una vista previa. No envía mensajes ni contacta clientes.</p></div></div>
  <div id="tabMktPromos" class="hidden"><div class="card"><h3>🏷️ Generador de promociones</h3><p style="font-size:12px;color:#64748b;margin:5px 0 10px">Prepará textos promocionales para revisar antes de publicar o enviar.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:8px"><div><label style="font-size:11px">Producto</label><select id="promoProducto" style="width:100%;padding:8px"></select></div><div><label style="font-size:11px">Descuento %</label><input type="number" id="promoDesc" value="10" min="0" max="100" style="width:100%;padding:8px"></div></div><button onclick="generarPromo()" style="background:#d97706;color:white;padding:8px 14px;border:0;border-radius:8px;font-weight:bold;margin-top:8px;width:100%">Generar texto promocional</button><div id="promoTexto" style="margin-top:8px;background:#f8fafc;padding:12px;border-radius:8px;font-size:13px;color:#1f2937"></div></div></div>
  <div id="tabMktConfig" class="hidden"><div class="card"><h3>⚙️ Configuración de WhatsApp Business</h3><p style="font-size:12px;color:#64748b;margin:5px 0 12px">La conexión se realizará mediante WhatsApp Business Platform oficial de Meta.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px"><div><label style="font-size:11px;font-weight:700">Número comercial</label><input value="091 434 630" readonly style="width:100%;margin-top:4px"></div><div><label style="font-size:11px;font-weight:700">Proveedor de conexión</label><input value="Meta WhatsApp Business Platform" readonly style="width:100%;margin-top:4px"></div><div><label style="font-size:11px;font-weight:700">Estado de vinculación</label><input value="Pendiente de verificación y autorización" readonly style="width:100%;margin-top:4px"></div></div><div style="margin-top:12px;padding:12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;color:#92400e;font-size:12px"><b>Antes de conectar:</b> necesitaremos acceso al teléfono comercial y a Meta Business. No ingreses contraseñas ni códigos aquí. Los tokens API se guardarán en variables seguras del servidor, nunca en el navegador.</div><h4 style="margin-top:14px">Funciones previstas</h4><ul style="font-size:12px;line-height:1.8;margin:8px 0 0 18px"><li>Recibir y responder consultas.</li><li>Identificar clientes por número y vincularlos con Megal.</li><li>Enviar promociones autorizadas y plantillas aprobadas.</li><li>Compartir imágenes y avisos comerciales.</li><li>Consultar historial y estados de entrega.</li></ul></div></div>
@@ -3102,6 +3127,38 @@ function compartirWhatsAppMarketing(){
   if(!w) alert('El navegador bloqueó la ventana. Permití ventanas emergentes para Megal e intentá nuevamente.');
 }
 
+function textoActualCampana(){
+ const titulo=document.getElementById('mktPostTitulo')?.value.trim()||'';
+ const oferta=document.getElementById('mktPostOferta')?.value.trim()||'';
+ const detalle=document.getElementById('mktPostDetalle')?.value.trim()||'';
+ const contacto=document.getElementById('mktPostContacto')?.value.trim()||'';
+ const direccion=document.getElementById('mktPostDireccion')?.value.trim()||'';
+ if(!titulo&&!oferta&&!detalle) return '';
+ return [titulo?('🔥 '+titulo.toUpperCase()):'',oferta?('🎉 '+oferta):'',detalle,contacto?('📲 '+contacto):'',direccion?('📍 '+direccion):'','Megal Gas · Rocha'].filter(Boolean).join('\n\n');
+}
+function generarTextoCampana(){
+ const texto=textoActualCampana();
+ if(!texto) return alert('Completá al menos el título, la oferta o los detalles.');
+ const salida=document.getElementById('mktPostResultado'); if(salida) salida.value=texto;
+}
+async function copiarTextoCampana(){
+ const texto=document.getElementById('mktPostResultado')?.value.trim()||textoActualCampana();
+ if(!texto) return alert('Primero generá la publicación.');
+ try{await navigator.clipboard.writeText(texto);alert('Texto copiado. Ya podés pegarlo en tus redes.');}
+ catch(e){const area=document.getElementById('mktPostResultado');if(area){area.value=texto;area.focus();area.select();alert('Seleccionamos el texto. Copialo con Ctrl+C.');}}
+}
+function abrirRedSocialMkt(red){
+ const urls={facebook:'https://www.facebook.com/',instagram:'https://www.instagram.com/'};
+ const url=urls[red]; if(!url)return;
+ const w=window.open(url,'_blank');
+ if(!w) alert('El navegador bloqueó la pestaña. Permití ventanas emergentes para Megal.');
+}
+function compartirTextoCampanaWhatsApp(){
+ const texto=document.getElementById('mktPostResultado')?.value.trim()||textoActualCampana();
+ if(!texto) return alert('Primero generá la publicación.');
+ const w=window.open('https://wa.me/?text='+encodeURIComponent(texto),'_blank');
+ if(!w) alert('El navegador bloqueó la pestaña. Permití ventanas emergentes para Megal.');
+}
 function cambiarTabMarketing(t){
  const tabs={whatsapp:'tabMktWhatsApp',campanas:'tabMktCampanas',clientes:'tabMktClientes',promos:'tabMktPromos',config:'tabMktConfig'};
  Object.values(tabs).forEach(id=>document.getElementById(id)?.classList.add('hidden'));
