@@ -3087,7 +3087,7 @@ function cargarCamaras(){
 
 // --- MARKETING ---
 function abrirWhatsAppWeb(){
-  const w=window.open('https://web.whatsapp.com/','_blank','noopener');
+  const w=window.open('https://web.whatsapp.com/','_blank');
   if(!w) alert('El navegador bloqueó la ventana. Permití ventanas emergentes para Megal e intentá nuevamente.');
 }
 function compartirWhatsAppMarketing(){
@@ -3098,7 +3098,7 @@ function compartirWhatsAppMarketing(){
   const url=telefono
     ? 'https://wa.me/'+telefono+'?text='+encodeURIComponent(mensaje)
     : 'https://wa.me/?text='+encodeURIComponent(mensaje);
-  const w=window.open(url,'_blank','noopener');
+  const w=window.open(url,'_blank');
   if(!w) alert('El navegador bloqueó la ventana. Permití ventanas emergentes para Megal e intentá nuevamente.');
 }
 
