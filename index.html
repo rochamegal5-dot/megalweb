@@ -3093,7 +3093,7 @@ function abrirWhatsAppWeb(){
 function compartirWhatsAppMarketing(){
   const mensaje=document.getElementById('mktWaMensaje')?.value.trim()||'';
   if(!mensaje) return alert('Escribí primero el mensaje.');
-  let telefono=(document.getElementById('mktWaTelefono')?.value||'').replace(/\\D/g,'');
+  let telefono=(document.getElementById('mktWaTelefono')?.value||'').replace(/\D/g,'');
   if(telefono.startsWith('0')) telefono='598'+telefono.slice(1);
   const url=telefono
     ? 'https://wa.me/'+telefono+'?text='+encodeURIComponent(mensaje)
