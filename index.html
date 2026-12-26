@@ -1250,8 +1250,7 @@ async function cargarPuntosRefGps(){
     const j=await r.json();
     if(!j.ok) throw new Error(j.error||'Error consultando puntos_ruta');
     encontrados=(Array.isArray(j.data)?j.data:[])
-      .filter(p=>String(p.tipo||'').toLowerCase()==='encontrado' || String(p.categoria||'').toLowerCase()==='prospecto')
-      .map(p=>({...p,_origen:'puntos_ruta',direccion:'Encontrado / Prospecto'}));
+      .map(p=>({...p,_origen:'puntos_ruta',direccion:String(p.tipo||p.categoria||'Encontrado')}));
   }catch(e){ errores.push('Puntos de ruta: '+e.message); console.warn('GPS puntos_ruta:',e); }
   const pts=[...referencias,...encontrados];
   const validos=pts.filter(p=>{
@@ -1263,7 +1262,8 @@ async function cargarPuntosRefGps(){
     const lineas=pts.map(p=>{
       const encontrado=p._origen==='puntos_ruta';
       const tabla=encontrado?'puntos_ruta':'puntos_ref';
-      const etiqueta=encontrado?'🟣 Encontrado / Prospecto':'📍 Referencia';
+      const estado=String(p.tipo||p.categoria||'Encontrado');
+      const etiqueta=encontrado?'📌 '+estado:'📍 Referencia';
       const nombre=String(p.nombre||p.id).replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const id=String(p.id).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       return `${etiqueta} <b>${nombre}</b> ${encontrado?'':(p.direccion||'')}
@@ -1297,7 +1297,7 @@ async function cargarPuntosRefGps(){
     const dir = (p.direccion || '').toLowerCase();
     const tipo = String(p.tipo||'').toLowerCase();
     const categoria = String(p.categoria||'').toLowerCase();
-    if(tipo==='encontrado' || categoria==='prospecto' || p._origen==='puntos_ruta') color = '#A855F7'; // encontrado/prospecto
+    if(tipo==='encontrado' || categoria==='prospecto' || (p._origen==='puntos_ruta' && String(p.tipo||'').toLowerCase()==='encontrado')) color = '#A855F7'; // encontrado/prospecto
     else if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
     else if(dir.includes('local')) color = '#22C55E'; // verde
     else if(dir.includes('encontrado')) color = '#A855F7'; // violeta
@@ -1345,13 +1345,20 @@ async function editarPunto(id, tabla='puntos_ref'){
   if(nuevoNombre===null) return;
   if(!nuevoNombre.trim()) return alert('El nombre no puede quedar vacío.');
   const lat=Number(p.lat??p.latitud), lng=Number(p.lng??p.longitud);
+  const estados=['Comercio','Local','Encontrado','Cliente','Depósito','Casa','Taller','Otro'];
+  const estadoActual=tabla==='puntos_ruta'?(p.tipo||p.categoria||'Encontrado'):((String(p.direccion||'').split(' - ')[0])||'Comercio');
+  const opciones=estados.map((e,i)=>(e.toLowerCase()===String(estadoActual).toLowerCase()?'▶ ':'')+(i+1)+'. '+e).join('\\n');
+  const seleccion=prompt('Estado del punto:\\n'+opciones+'\\n\\nEscribí el número (1-'+estados.length+') o el nombre:',estadoActual);
+  if(seleccion===null) return;
+  const estado=estados.find((e,i)=>String(i+1)===seleccion.trim())||estados.find(e=>e.toLowerCase()===seleccion.trim().toLowerCase());
+  if(!estado) return alert('Estado no válido.');
   const body=tabla==='puntos_ruta'
-    ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:p.tipo||'encontrado',categoria:p.categoria||'prospecto',fecha:p.fecha}
-    : {id:p.id,nombre:nuevoNombre.trim(),direccion:p.direccion||'',lat,lng,latitud:lat,longitud:lng};
+    ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:estado.toLowerCase(),categoria:estado.toLowerCase()==='encontrado'?'prospecto':estado.toLowerCase(),fecha:p.fecha}
+    : {id:p.id,nombre:nuevoNombre.trim(),direccion:estado+' - '+(String(p.direccion||'').includes(' - ')?String(p.direccion).split(' - ').slice(1).join(' - '):''),lat,lng,latitud:lat,longitud:lng};
   if(tabla==='puntos_ref'){
-    const nuevaDir=prompt('Descripción:',p.direccion||'');
+    const nuevaDir=prompt('Descripción / notas:',body.direccion.split(' - ').slice(1).join(' - '));
     if(nuevaDir===null) return;
-    body.direccion=nuevaDir;
+    body.direccion=estado+' - '+nuevaDir;
   }
   const r=await fetch('/api/postgres?table='+tabla,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
