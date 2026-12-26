@@ -2866,7 +2866,7 @@ async function cargarFinanzas(){
     const egresosMes = delMes.filter(f=>f.tipo==='egreso').reduce((s,f)=>s+(parseFloat(f.monto)||0),0);
     const balanceMes = ingresosMes - egresosMes;
     const margen = ingresosMes>0 ? ((balanceMes/ingresosMes)*100).toFixed(1) : 0;
-    const cajaTotal = finanzasCache.reduce((s,f)=> f.tipo==='ingreso' ? s+(parseFloat(f.monto)||0) : s-(parseFloat(f.monto)||0),0);
+    const cajaTotal = finanzasCache.reduce((s,f)=> f.metodo_pago==='compensacion_deuda_proveedor' ? s : (f.tipo==='ingreso' ? s+(parseFloat(f.monto)||0) : s-(parseFloat(f.monto)||0)),0);
 
     const set = (id, val)=>{ const e=document.getElementById(id); if(e) e.textContent=val; };
     set('finTotalIngresos', '$'+ingresosMes.toLocaleString());
@@ -2904,14 +2904,14 @@ async function cargarFinanzas(){
 
     // Flujo caja 30 días
     const flujo = {}; for(let i=29;i>=0;i--){ const d=new Date(); d.setDate(d.getDate()-i); const key=d.toISOString().split('T')[0]; flujo[key]={ing:0, egr:0}; }
-    finanzasCache.forEach(f=>{ const key=(f.fecha||'').toString().split('T')[0]; if(flujo[key]){ if(f.tipo==='ingreso') flujo[key].ing+=(parseFloat(f.monto)||0); else flujo[key].egr+=(parseFloat(f.monto)||0); } });
+    finanzasCache.forEach(f=>{ const key=(f.fecha||'').toString().split('T')[0]; if(flujo[key]&&f.metodo_pago!=='compensacion_deuda_proveedor'){ if(f.tipo==='ingreso') flujo[key].ing+=(parseFloat(f.monto)||0); else flujo[key].egr+=(parseFloat(f.monto)||0); } });
     const elFlujo = document.getElementById('finFlujoCaja');
     if(elFlujo) elFlujo.innerHTML = Object.entries(flujo).map(([k,v])=>{ const bal=v.ing-v.egr; return `<div style="display:flex;justify-content:space-between;padding:6px;background:#0f172a;border-radius:4px;margin-bottom:2px"><span>${k}</span><span style="color:#22c55e">+$${v.ing}</span><span style="color:#ef4444">-$${v.egr}</span><b style="color:${bal>=0?'#22c55e':'#ef4444'}">$${bal}</b></div>`; }).join('');
 
     // Caja de hoy para el resumen
     const hoyStr = new Date().toISOString().split('T')[0];
     const hoyFin = finanzasCache.filter(f=> (f.fecha||'').startsWith(hoyStr));
-    const ingHoy = hoyFin.filter(f=>f.tipo==='ingreso').reduce((a,f)=>a+(parseFloat(f.monto)||0),0);
+    const ingHoy = hoyFin.filter(f=>f.tipo==='ingreso'&&f.metodo_pago!=='compensacion_deuda_proveedor').reduce((a,f)=>a+(parseFloat(f.monto)||0),0);
     const egrHoy = hoyFin.filter(f=>f.tipo==='egreso').reduce((a,f)=>a+(parseFloat(f.monto)||0),0);
     const elCajaHoy = document.getElementById('fin-caja-hoy');
     if(elCajaHoy) elCajaHoy.textContent = '$ ' + (ingHoy-egrHoy).toLocaleString('es-UY') + ` (Ing $${ingHoy} - Egr $${egrHoy})`;
@@ -3059,12 +3059,25 @@ function abrirFormNota(){
   });
 }
 function abrirFormMides(){
-  mostrarFormFin('Pago MIDES (egreso)', [
-    {id:'monto', label:'Monto', type:'number'},
-    {id:'descripcion', label:'Descripción', value:'Pago MIDES'},
+  mostrarFormFin('Ingreso MIDES aplicado a deuda con proveedor', [
+    {id:'proveedor_nombre', label:'Proveedor de gas (nombre exacto como figura en la deuda)'},
+    {id:'monto', label:'Importe que paga MIDES', type:'number'},
+    {id:'descripcion', label:'Descripción', value:'Ingreso MIDES aplicado a deuda de proveedor'},
+    {id:'fecha', label:'Fecha', type:'date', value:new Date().toISOString().split('T')[0]},
   ], async v=>{
-    await finPost('finanzas', {tipo:'egreso', categoria:'MIDES', descripcion:v.descripcion, monto:parseFloat(v.monto)||0, metodo_pago:'efectivo'});
-    alert('Pago MIDES registrado');
+    const monto=parseFloat(v.monto)||0;
+    if(!v.proveedor_nombre.trim()) return alert('Ingresá el nombre del proveedor.');
+    if(monto<=0) return alert('El importe debe ser mayor a 0.');
+    const deudas=await (await fetch(`${API}?table=deudas&_t=${Date.now()}`,{cache:'no-store'})).json().then(j=>j.data||[]);
+    const ex=deudas.find(d=>d.tipo==='proveedor'&&String(d.proveedor_nombre||'').trim().toLowerCase()===v.proveedor_nombre.trim().toLowerCase()&&d.estado==='abierta');
+    if(!ex) return alert('No encontré una deuda abierta de ese proveedor. Revisá el nombre exacto en Finanzas > Deudas.');
+    const saldo=Math.max(0,(parseFloat(ex.saldo)||0)-monto);
+    const pagado=(parseFloat(ex.pagado)||0)+monto;
+    const upd=await finPost('deudas',{id:ex.id,tipo:'proveedor',proveedor_nombre:ex.proveedor_nombre,concepto:ex.concepto,total:ex.total,pagado,saldo,estado:saldo===0?'cerrada':'abierta',fecha:ex.fecha});
+    if(upd.ok===false) return alert(upd.error||'No se pudo actualizar la deuda.');
+    const mov=await finPost('finanzas',{tipo:'ingreso',categoria:'MIDES',descripcion:(v.descripcion||'Ingreso MIDES')+' - aplicado a deuda de '+ex.proveedor_nombre,monto,metodo_pago:'compensacion_deuda_proveedor',fecha:v.fecha});
+    if(mov.ok===false) return alert(mov.error||'La deuda bajó, pero no se pudo registrar el ingreso. Avisá para revisar.');
+    alert('Ingreso MIDES registrado y deuda con '+ex.proveedor_nombre+' reducida en $'+monto.toLocaleString('es-UY')+'. No se suma a caja porque se compensa directamente con el proveedor.');
   });
 }
 function abrirFormTercero(){
@@ -3843,12 +3856,25 @@ function abrirFormNota(){
   });
 }
 function abrirFormMides(){
-  mostrarFormFin('Pago MIDES (egreso)', [
-    {id:'monto', label:'Monto', type:'number'},
-    {id:'descripcion', label:'Descripción', value:'Pago MIDES'},
+  mostrarFormFin('Ingreso MIDES aplicado a deuda con proveedor', [
+    {id:'proveedor_nombre', label:'Proveedor de gas (nombre exacto como figura en la deuda)'},
+    {id:'monto', label:'Importe que paga MIDES', type:'number'},
+    {id:'descripcion', label:'Descripción', value:'Ingreso MIDES aplicado a deuda de proveedor'},
+    {id:'fecha', label:'Fecha', type:'date', value:new Date().toISOString().split('T')[0]},
   ], async v=>{
-    await finPost('finanzas', {tipo:'egreso', categoria:'MIDES', descripcion:v.descripcion, monto:parseFloat(v.monto)||0, metodo_pago:'efectivo'});
-    alert('Pago MIDES registrado');
+    const monto=parseFloat(v.monto)||0;
+    if(!v.proveedor_nombre.trim()) return alert('Ingresá el nombre del proveedor.');
+    if(monto<=0) return alert('El importe debe ser mayor a 0.');
+    const deudas=await (await fetch(`${API}?table=deudas&_t=${Date.now()}`,{cache:'no-store'})).json().then(j=>j.data||[]);
+    const ex=deudas.find(d=>d.tipo==='proveedor'&&String(d.proveedor_nombre||'').trim().toLowerCase()===v.proveedor_nombre.trim().toLowerCase()&&d.estado==='abierta');
+    if(!ex) return alert('No encontré una deuda abierta de ese proveedor. Revisá el nombre exacto en Finanzas > Deudas.');
+    const saldo=Math.max(0,(parseFloat(ex.saldo)||0)-monto);
+    const pagado=(parseFloat(ex.pagado)||0)+monto;
+    const upd=await finPost('deudas',{id:ex.id,tipo:'proveedor',proveedor_nombre:ex.proveedor_nombre,concepto:ex.concepto,total:ex.total,pagado,saldo,estado:saldo===0?'cerrada':'abierta',fecha:ex.fecha});
+    if(upd.ok===false) return alert(upd.error||'No se pudo actualizar la deuda.');
+    const mov=await finPost('finanzas',{tipo:'ingreso',categoria:'MIDES',descripcion:(v.descripcion||'Ingreso MIDES')+' - aplicado a deuda de '+ex.proveedor_nombre,monto,metodo_pago:'compensacion_deuda_proveedor',fecha:v.fecha});
+    if(mov.ok===false) return alert(mov.error||'La deuda bajó, pero no se pudo registrar el ingreso. Avisá para revisar.');
+    alert('Ingreso MIDES registrado y deuda con '+ex.proveedor_nombre+' reducida en $'+monto.toLocaleString('es-UY')+'. No se suma a caja porque se compensa directamente con el proveedor.');
   });
 }
 function abrirFormTercero(){
