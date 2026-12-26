@@ -1250,6 +1250,7 @@ async function cargarPuntosRefGps(){
     const j=await r.json();
     if(!j.ok) throw new Error(j.error||'Error consultando puntos_ruta');
     encontrados=(Array.isArray(j.data)?j.data:[])
+      .filter(p=>String(p.tipo||'').toLowerCase()!=='parada_sin_venta' && String(p.categoria||'').toLowerCase()!=='parada_sin_venta')
       .map(p=>({...p,_origen:'puntos_ruta',direccion:String(p.tipo||p.categoria||'Encontrado')}));
   }catch(e){ errores.push('Puntos de ruta: '+e.message); console.warn('GPS puntos_ruta:',e); }
   const pts=[...referencias,...encontrados];
@@ -1385,21 +1386,23 @@ async function cargarGpsVivo(){
           if (!modoPunto) return;
           modoPunto = false;
           gpsMapa.getContainer().style.cursor = '';
-          const nombre = prompt('Nombre del punto (ej: Casa María):');
-          if (!nombre) return;
-          const categoria = prompt('Categoría: Comercio, Local, Encontrado', 'Comercio') || 'General';
-          const notas = prompt('Notas (opcional):', '') || '';
-          // 👇 ACÁ SÍ VA EL NUEVO, porque acá sí existen e, nombre, categoria, notas
-  const nuevo = { 
-    id: 'p_' + Date.now(),
-    nombre, 
-    direccion: categoria + ' - ' + notas,
-    lat: e.latlng.lat, 
-    lng: e.latlng.lng,
-    latitud: e.latlng.lat,
-    longitud: e.latlng.lng
-  };
-  const r = await fetch('/api/postgres?table=puntos_ref', {
+          const nombre = prompt('Nombre obligatorio del punto encontrado:');
+          if (nombre === null || !nombre.trim()) {
+            alert('No se guardó: el nombre es obligatorio.');
+            return;
+          }
+          const telefono = prompt('Teléfono (opcional):', '') || '';
+          const nuevo = {
+            id: 'pr_' + Date.now(),
+            nombre: nombre.trim(),
+            telefono,
+            latitud: e.latlng.lat,
+            longitud: e.latlng.lng,
+            tipo: 'encontrado',
+            categoria: 'prospecto',
+            fecha: new Date().toISOString()
+          };
+          const r = await fetch('/api/postgres?table=puntos_ruta', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(nuevo)
