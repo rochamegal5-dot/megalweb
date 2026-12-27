@@ -1373,7 +1373,7 @@ async function editarPunto(id, tabla='puntos_ref'){
     if(!estado) return alert('Tipo no válido.');
   }
   const body=tabla==='puntos_ruta'
-    ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:estado.toLowerCase(),categoria:estado.toLowerCase()==='encontrado'?'prospecto':estado.toLowerCase(),fecha:p.fecha}
+    ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:estado.toLowerCase(),categoria:estado.toLowerCase()==='encontrado'?'prospecto':estado.toLowerCase(),origen:p.origen||'sin_clasificar',fecha:p.fecha}
     : {id:p.id,nombre:nuevoNombre.trim(),direccion:estado+' - '+(String(p.direccion||'').includes(' - ')?String(p.direccion).split(' - ').slice(1).join(' - '):''),lat,lng,latitud:lat,longitud:lng};
   if(tabla==='puntos_ref'){
     const nuevaDir=prompt('Descripción / notas:',body.direccion.split(' - ').slice(1).join(' - '));
