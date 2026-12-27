@@ -157,7 +157,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     </select>
     <span id="gpsEstadoConexion" style="font-weight:900;color:#f59e0b">● Conectando...</span>
     <button onclick="cargarGpsVivo()" style="padding:8px 12px;background:#0ea5e9;color:white;border:none;border-radius:8px;font-weight:900">🔄 Actualizar</button>
-  <button onclick="activarModoPunto()" style="background:#F59E0B; color:white; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:bold">📍 Agregar punto</button>
+  <button onclick="activarModoPunto()" style="background:#F59E0B; color:white; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:bold">📍 Seleccionar lugar</button>
   </div>
 
 
@@ -165,6 +165,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     <!-- 👇 MAPA ARRIBA, GRANDE, TODO EL ANCHO -->
     <div class="card" style="padding:8px; margin-bottom:8px">
       <div id="gpsMap" style="height:650px; width:100%; border-radius:12px"></div>
+      <div id="gpsPuntoWebPanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb;color:#78350f"><b id="gpsPuntoWebEstado">Elegí el lugar en el mapa.</b><div id="gpsPuntoWebCoords" style="font-size:12px;margin:5px 0"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="confirmarPuntoWeb()" style="padding:8px 12px;background:#15803d;color:white;border:0;border-radius:7px;font-weight:800">＋ Agregar punto</button><button onclick="cancelarPuntoWeb()" style="padding:8px 12px;background:#64748b;color:white;border:0;border-radius:7px;font-weight:800">Cancelar</button></div></div>
     </div>
 
     <!-- 👇 PANEL DE REPARTIDORES ABAJO DEL MAPA -->
@@ -1228,10 +1229,59 @@ function formatoHoraGps(t){
   return d.toLocaleTimeString('es-UY', { hour:'2-digit', minute:'2-digit' }) + ' - ' + d.toLocaleDateString('es-UY');
 }
 
+window.puntoWebCoordenada = null;
+window.puntoWebMarcador = null;
+function actualizarPanelPuntoWeb(){
+  const panel=document.getElementById('gpsPuntoWebPanel');
+  const coords=document.getElementById('gpsPuntoWebCoords');
+  const estado=document.getElementById('gpsPuntoWebEstado');
+  if(!panel||!window.puntoWebCoordenada)return;
+  const p=window.puntoWebCoordenada;
+  panel.style.display='block';
+  if(estado)estado.textContent='Lugar seleccionado. Revisá la marca y, si hace falta, arrastrala hasta el sitio exacto.';
+  if(coords)coords.textContent='Latitud: '+p.lat.toFixed(6)+' · Longitud: '+p.lng.toFixed(6);
+}
 function activarModoPunto() {
+  if(!gpsMapa){alert('El mapa todavía no está listo.');return;}
   modoPunto = true;
-  if (gpsMapa) gpsMapa.getContainer().style.cursor = 'crosshair';
-  alert('Ahora hacé clic en el mapa donde querés guardar el punto');
+  gpsMapa.getContainer().style.cursor = 'crosshair';
+  const panel=document.getElementById('gpsPuntoWebPanel');
+  if(panel)panel.style.display='block';
+  const estado=document.getElementById('gpsPuntoWebEstado');
+  if(estado)estado.textContent='Hacé clic en el mapa para seleccionar el lugar.';
+  const coords=document.getElementById('gpsPuntoWebCoords');
+  if(coords)coords.textContent='Todavía no hay un lugar seleccionado.';
+}
+function cancelarPuntoWeb(){
+  modoPunto=false;
+  if(gpsMapa)gpsMapa.getContainer().style.cursor='';
+  if(gpsMapa&&window.puntoWebMarcador)gpsMapa.removeLayer(window.puntoWebMarcador);
+  window.puntoWebMarcador=null;
+  window.puntoWebCoordenada=null;
+  const panel=document.getElementById('gpsPuntoWebPanel');
+  if(panel)panel.style.display='none';
+}
+async function confirmarPuntoWeb(){
+  if(!window.puntoWebCoordenada){alert('Primero seleccioná un lugar en el mapa.');return;}
+  const nombre=prompt('Nombre obligatorio del punto:');
+  if(nombre===null||!nombre.trim())return alert('El nombre es obligatorio. No se guardó.');
+  const telefono=prompt('Teléfono (opcional):','')||'';
+  const tiposWeb=['Comercio','Local','Cliente','Depósito','Casa','Taller','Otro'];
+  const opcionesTipo=tiposWeb.map((t,i)=>(i+1)+'. '+t).join('\\n');
+  const seleccionTipo=prompt('Tipo de punto:\\n'+opcionesTipo+'\\n\\nIngresá el número o el nombre:','Comercio');
+  if(seleccionTipo===null)return;
+  const tipoWeb=tiposWeb.find((t,i)=>String(i+1)===seleccionTipo.trim())||tiposWeb.find(t=>t.toLowerCase()===seleccionTipo.trim().toLowerCase());
+  if(!tipoWeb)return alert('Tipo no válido. No se guardó el punto.');
+  const p=window.puntoWebCoordenada;
+  const nuevo={id:'pr_'+Date.now(),nombre:nombre.trim(),telefono,latitud:p.lat,longitud:p.lng,tipo:tipoWeb.toLowerCase(),categoria:tipoWeb.toLowerCase(),origen:'web',fecha:new Date().toISOString()};
+  try{
+    const r=await fetch('/api/postgres?table=puntos_ruta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(nuevo)});
+    const j=await r.json();
+    if(!r.ok||!j.ok)throw new Error(j.error||'No se pudo guardar');
+    alert('Punto guardado correctamente.');
+    cancelarPuntoWeb();
+    cargarGpsVivo();
+  }catch(e){alert('Error al guardar el punto: '+e.message);}
 }
     
   async function cargarRepartidoresGps(){
@@ -1401,44 +1451,23 @@ async function cargarGpsVivo(){
       if(!gpsMapa) gpsMapa=crearMapa('gpsMap', -34.4833, -54.3333);
       if (!gpsMapa._puntoClickAgregado) {
         gpsMapa._puntoClickAgregado = true;
-        gpsMapa.on('click', async (e) => {
+        gpsMapa.on('click', (e) => {
           if (!modoPunto) return;
-          // Capturar las coordenadas exactas del clic antes de abrir los cuadros de diálogo.
-          const coordenadaSeleccionada = L.latLng(e.latlng.lat, e.latlng.lng);
+          // Guardar solo la ubicación provisional; todavía no se crea ningún registro.
+          window.puntoWebCoordenada = L.latLng(e.latlng.lat, e.latlng.lng);
           modoPunto = false;
           gpsMapa.getContainer().style.cursor = '';
-          const nombre = prompt('Nombre obligatorio del punto encontrado:');
-          if (nombre === null || !nombre.trim()) {
-            alert('No se guardó: el nombre es obligatorio.');
-            return;
-          }
-          const telefono = prompt('Teléfono (opcional):', '') || '';
-          const tiposWeb=['Comercio','Local','Cliente','Depósito','Casa','Taller','Otro'];
-          const opcionesTipo=tiposWeb.map((t,i)=>(i+1)+'. '+t).join('\\n');
-          const seleccionTipo=prompt('Tipo de punto:\\n'+opcionesTipo+'\\n\\nIngresá el número o el nombre:', 'Comercio');
-          if(seleccionTipo===null) return;
-          const tipoWeb=tiposWeb.find((t,i)=>String(i+1)===seleccionTipo.trim())||tiposWeb.find(t=>t.toLowerCase()===seleccionTipo.trim().toLowerCase());
-          if(!tipoWeb) { alert('Tipo no válido. No se guardó el punto.'); return; }
-          const nuevo = {
-            id: 'pr_' + Date.now(),
-            nombre: nombre.trim(),
-            telefono,
-            latitud: coordenadaSeleccionada.lat,
-            longitud: coordenadaSeleccionada.lng,
-            tipo: tipoWeb.toLowerCase(),
-            categoria: tipoWeb.toLowerCase(),
-            origen: 'web',
-            fecha: new Date().toISOString()
-          };
-          const r = await fetch('/api/postgres?table=puntos_ruta', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(nuevo)
-  });
-  const j = await r.json();
-  if (j.ok) { alert('Punto guardado ✅'); cargarGpsVivo(); }
-  else alert('Error: ' + (j.error || 'no se pudo guardar'));
-});
+          if (window.puntoWebMarcador) gpsMapa.removeLayer(window.puntoWebMarcador);
+          window.puntoWebMarcador = L.marker(window.puntoWebCoordenada, {
+            draggable: true,
+            title: 'Ubicación provisoria del nuevo punto'
+          }).addTo(gpsMapa).bindPopup('Ubicación seleccionada. Podés arrastrar esta marca para ajustarla.').openPopup();
+          window.puntoWebMarcador.on('dragend', () => {
+            window.puntoWebCoordenada = window.puntoWebMarcador.getLatLng();
+            actualizarPanelPuntoWeb();
+          });
+          actualizarPanelPuntoWeb();
+        });
 }         
       pintarPuntosEnMapa(gpsMapa, pts);
       Object.values(gpsMarkers).forEach(m=>{ try{gpsMapa.removeLayer(m)}catch(e){} }); gpsMarkers={};
