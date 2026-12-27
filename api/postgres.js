@@ -195,6 +195,7 @@ try {
       if (device && table === 'deposito' && body.accion !== 'transferir_camioneta') return res.status(403).json({ok:false,error:'Operación no permitida desde GasTrack.'});
       if (device && table === 'ventas') {
         if (String(body.origen || body.canal || '') !== 'app' && String(body.canal || '') !== 'reparto') return res.status(403).json({ok:false,error:'El celular solo puede registrar ventas de reparto.'});
+        if (String(body.producto_id || '') === '45') return res.status(403).json({ok:false,error:'El tubo de 45 kg se vende en mostrador y se asigna al repartidor desde Megalweb.'});
         body.repartidor_id = String(device.repartidor_id);
         body.origen = 'app';
         body.canal = 'reparto';
@@ -323,10 +324,25 @@ try {
           const movId=String(body.movimiento_id||'');
           if(!rep||!movId||!Number.isInteger(cantidad)||cantidad<1) return res.status(400).json({ok:false,error:'Indicá repartidor, cantidad de vacíos y referencia del movimiento.'});
           const recibido=await sql`
-            WITH bloqueo AS MATERIALIZED (SELECT pg_advisory_xact_lock(hashtext('retorno_45'))),
+            WITH bloqueo AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext(${rep} || '|45'))
+            ),
+            camion_estado AS MATERIALIZED (
+              SELECT id,llenas FROM stock_camioneta
+              WHERE repartidor_id=${rep} AND producto_id='45'
+              ORDER BY id LIMIT 1 FOR UPDATE
+            ),
+            camion_actualizado AS (
+              UPDATE stock_camioneta s
+              SET llenas=COALESCE(s.llenas,0)-${cantidad}
+              FROM camion_estado c,bloqueo
+              WHERE s.id=c.id AND COALESCE(c.llenas,0)>=${cantidad}
+              RETURNING s.id
+            ),
             actualizado AS (
               UPDATE deposito d SET vacias=COALESCE(d.vacias,0)+${cantidad}
-              FROM bloqueo WHERE d.producto_id='45'
+              FROM bloqueo,camion_actualizado c
+              WHERE d.producto_id='45'
                 AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
               RETURNING d.vacias
             ),
@@ -339,7 +355,7 @@ try {
           if(!recibido.rows.length) {
             const dup=await sql`SELECT id FROM movimientos_stock WHERE id=${movId}`;
             if(dup.rows.length) return res.status(200).json({ok:true,duplicada:true});
-            return res.status(409).json({ok:false,error:'No existe el balance del tubo 45 kg en el depósito central.'});
+            return res.status(409).json({ok:false,error:'La camioneta no tiene suficientes tubos 45 kg cargados para registrar ese retorno, o falta el balance del depósito central.'});
           }
           return res.status(200).json({ok:true,vacias:recibido.rows[0].vacias});
         }
@@ -398,6 +414,7 @@ try {
           const pid=String(body.producto_id||'');
           const rep=device ? String(device.repartidor_id) : String(body.repartidor_id||'');
           if (device && body.repartidor_id && String(body.repartidor_id)!==rep) return res.status(403).json({ok:false,error:'El celular solo puede operar con su repartidor vinculado.'});
+          if (device && pid === '45') return res.status(403).json({ok:false,error:'El tubo de 45 kg se carga únicamente desde la venta pendiente en Megalweb.'});
           const tipo=String(body.tipo_mov||'');
           const llenas=Number(body.llenas)||0;
           const vacias=Number(body.vacias)||0;
