@@ -1276,7 +1276,10 @@ async function cargarPuntosRefGps(){
       const encontrado=p._origen==='puntos_ruta';
       const tabla=encontrado?'puntos_ruta':'puntos_ref';
       const estado=String(p.tipo||p.categoria||'Encontrado');
-      const etiqueta=encontrado?'📌 '+estado:'📍 Referencia';
+      const origen=String(p.origen||'sin_clasificar').toLowerCase();
+      const etiqueta=encontrado
+        ? (origen==='celular'?'📱 Encontrado (celular)':origen==='web'?'🌐 Web · '+estado:'📌 '+estado)
+        : '📍 Referencia';
       const nombre=String(p.nombre||p.id).replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const id=String(p.id).replace(/\\/g,'\\\\').replace(/'/g,"\\'");
       return `${etiqueta} <b>${nombre}</b> ${encontrado?'':(p.direccion||'')}
@@ -1328,7 +1331,7 @@ async function cargarPuntosRefGps(){
 
     const m = L.marker([lat, lng], { icon: icono })
       .addTo(mapa)
-      .bindPopup(`<b>${p._origen==='puntos_ruta'?'🟣 Encontrado:':'📍'} ${p.nombre || p.id}</b><br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
+      .bindPopup(`<b>${p._origen==='puntos_ruta'?(String(p.origen||'').toLowerCase()==='celular'?'📱 Encontrado (celular):':'🌐 Web · '+String(p.tipo||p.categoria||'Punto')+':'):'📍'} ${p.nombre || p.id}</b><br>${p.telefono||''}<br>${p.direccion || ''}<br><small>${lat.toFixed(5)}, ${lng.toFixed(5)}</small>`)
       .bindTooltip(p.nombre || '', { permanent: true, direction: 'top', offset: [0, -14], className: 'etiqueta-punto' });
     mapa._gpsPuntosMarkers.push(m);
   });
@@ -1359,12 +1362,16 @@ async function editarPunto(id, tabla='puntos_ref'){
   if(!nuevoNombre.trim()) return alert('El nombre no puede quedar vacío.');
   const lat=Number(p.lat??p.latitud), lng=Number(p.lng??p.longitud);
   const estados=['Comercio','Local','Encontrado','Cliente','Depósito','Casa','Taller','Otro'];
+  const esEncontradoCelular=tabla==='puntos_ruta' && String(p.origen||'').toLowerCase()==='celular';
   const estadoActual=tabla==='puntos_ruta'?(p.tipo||p.categoria||'Encontrado'):((String(p.direccion||'').split(' - ')[0])||'Comercio');
-  const opciones=estados.map((e,i)=>(e.toLowerCase()===String(estadoActual).toLowerCase()?'▶ ':'')+(i+1)+'. '+e).join('\n');
-  const seleccion=prompt('Estado del punto:\n'+opciones+'\n\nEscribí el número (1-'+estados.length+') o el nombre:',estadoActual);
-  if(seleccion===null) return;
-  const estado=estados.find((e,i)=>String(i+1)===seleccion.trim())||estados.find(e=>e.toLowerCase()===seleccion.trim().toLowerCase());
-  if(!estado) return alert('Estado no válido.');
+  let estado=estadoActual;
+  if(!esEncontradoCelular){
+    const opciones=estados.map((e,i)=>(e.toLowerCase()===String(estadoActual).toLowerCase()?'▶ ':'')+(i+1)+'. '+e).join('\\n');
+    const seleccion=prompt('Tipo del punto:\\n'+opciones+'\\n\\nEscribí el número (1-'+estados.length+') o el nombre:',estadoActual);
+    if(seleccion===null) return;
+    estado=estados.find((e,i)=>String(i+1)===seleccion.trim())||estados.find(e=>e.toLowerCase()===seleccion.trim().toLowerCase());
+    if(!estado) return alert('Tipo no válido.');
+  }
   const body=tabla==='puntos_ruta'
     ? {id:p.id,nombre:nuevoNombre.trim(),telefono:p.telefono||'',latitud:lat,longitud:lng,tipo:estado.toLowerCase(),categoria:estado.toLowerCase()==='encontrado'?'prospecto':estado.toLowerCase(),fecha:p.fecha}
     : {id:p.id,nombre:nuevoNombre.trim(),direccion:estado+' - '+(String(p.direccion||'').includes(' - ')?String(p.direccion).split(' - ').slice(1).join(' - '):''),lat,lng,latitud:lat,longitud:lng};
@@ -1404,14 +1411,21 @@ async function cargarGpsVivo(){
             return;
           }
           const telefono = prompt('Teléfono (opcional):', '') || '';
+          const tiposWeb=['Comercio','Local','Cliente','Depósito','Casa','Taller','Otro'];
+          const opcionesTipo=tiposWeb.map((t,i)=>(i+1)+'. '+t).join('\\n');
+          const seleccionTipo=prompt('Tipo de punto:\\n'+opcionesTipo+'\\n\\nIngresá el número o el nombre:', 'Comercio');
+          if(seleccionTipo===null) return;
+          const tipoWeb=tiposWeb.find((t,i)=>String(i+1)===seleccionTipo.trim())||tiposWeb.find(t=>t.toLowerCase()===seleccionTipo.trim().toLowerCase());
+          if(!tipoWeb) { alert('Tipo no válido. No se guardó el punto.'); return; }
           const nuevo = {
             id: 'pr_' + Date.now(),
             nombre: nombre.trim(),
             telefono,
             latitud: e.latlng.lat,
             longitud: e.latlng.lng,
-            tipo: 'encontrado',
-            categoria: 'prospecto',
+            tipo: tipoWeb.toLowerCase(),
+            categoria: tipoWeb.toLowerCase(),
+            origen: 'web',
             fecha: new Date().toISOString()
           };
           const r = await fetch('/api/postgres?table=puntos_ruta', {
