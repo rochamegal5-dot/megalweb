@@ -654,6 +654,11 @@ window.cambiarTabVentas=function(t){
 
   <!-- Acá van las tarjetas por repartidor -->
   <div id="camPorRepartidor" class="space-y-4"></div>
+  <div class="card" style="margin-top:14px">
+    <h3 style="font-weight:800;margin-bottom:8px">🛣️ Historial de kilometraje</h3>
+    <p style="font-size:12px;color:#94a3b8;margin-bottom:8px">Kilometraje inicial y final ingresado desde GasTrack, con el recorrido diario de cada repartidor.</p>
+    <div id="camKilometrajeHistorial"></div>
+  </div>
   <div id="camStock" style="display:none"></div>
   <div id="camListaVentas" style="display:none"></div>
   <div id="camCierres" style="margin-top:12px;font-size:13px;color:#94a3b8"></div>
@@ -2714,6 +2719,17 @@ async function cargarCamionetaApp(){
         '<div style="font-weight:bold;margin:12px 0 6px">Ventas registradas hoy</div>'+(ventaHtml||'<div style="font-size:12px;color:#94a3b8">Sin ventas hoy.</div>')+
       '</section>';
     }).join('');
+    const kmEl=document.getElementById('camKilometrajeHistorial');
+    if(kmEl){
+      const historialKm=jornadas.slice().sort((a,b)=>String(b.fecha||'').localeCompare(String(a.fecha||''))).filter(j=>camFiltroRep==='todos'||String(j.repartidor_id)===String(camFiltroRep));
+      const filas=historialKm.map(j=>{
+        const r=todosReps.find(x=>String(x.id)===String(j.repartidor_id));
+        const nombre=r?(r.nombre||r.nombre_completo||r.id):('Repartidor '+j.repartidor_id);
+        const final=Number(j.km_final)||0,recorrido=Number(j.km_recorridos)||0;
+        return '<tr style="border-bottom:1px solid #334155"><td style="padding:7px">'+camEsc(j.fecha||'')+'</td><td style="padding:7px">'+camEsc(nombre)+'</td><td style="padding:7px;text-align:right">'+camNumero(j.km_inicio).toLocaleString('es-UY')+'</td><td style="padding:7px;text-align:right">'+(final?final.toLocaleString('es-UY'):'Pendiente')+'</td><td style="padding:7px;text-align:right;font-weight:bold;color:#38bdf8">'+(final?recorrido.toLocaleString('es-UY')+' km':'—')+'</td></tr>';
+      }).join('');
+      kmEl.innerHTML=filas?'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="color:#94a3b8;text-align:left"><th style="padding:7px">Fecha</th><th style="padding:7px">Repartidor</th><th style="padding:7px;text-align:right">KM inicial</th><th style="padding:7px;text-align:right">KM final</th><th style="padding:7px;text-align:right">Recorrido</th></tr></thead><tbody>'+filas+'</tbody></table></div>':'<div style="font-size:12px;color:#94a3b8">Todavía no hay jornadas con kilometraje registrado.</div>';
+    }
   }catch(e){console.error('Camioneta APP:',e);const el=document.getElementById('camPorRepartidor');if(el)el.innerHTML='<div style="color:#fca5a5;padding:12px">No se pudo cargar Camioneta APP: '+camEsc(e.message)+'</div>';}
 }
 window.cargarCamionetaApp = cargarCamionetaApp;
