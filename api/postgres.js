@@ -597,26 +597,50 @@ try {
           } else if (en_uso !== 0 || kilos_en_uso !== 0 || kilos_restantes !== 0) {
             return res.status(400).json({ok:false,error:'El control de kilos y tubo en uso es exclusivo del producto 43.5.'});
           }
-          const movId = String(body.movimiento_id || ('BAL_' + Date.now()));
+          const movId = String(body.movimiento_id || ('AJUSTE_' + Date.now() + '_' + Math.random().toString(36).slice(2,8)));
+          const motivo = String(body.motivo || 'Ajuste manual desde Megalweb').trim().slice(0,240);
           const balance = await sql`
-            WITH creado AS (
+            WITH bloqueo AS MATERIALIZED (
+              SELECT pg_advisory_xact_lock(hashtext(${movId}))
+            ),
+            previo AS MATERIALIZED (
+              SELECT d.llenas,d.vacias,d.para_cambio,d.en_uso,d.kilos_en_uso,d.kilos_restantes
+              FROM deposito d, bloqueo
+              WHERE d.producto_id=${pid}
+              FOR UPDATE
+            ),
+            actualizado AS (
               INSERT INTO deposito (producto_id,llenas,vacias,kilos_en_uso,kilos_restantes,para_cambio,en_uso)
               SELECT ${pid},${llenas},${vacias},${kilos_en_uso},${kilos_restantes},${para_cambio},${en_uso}
+              FROM bloqueo
               WHERE NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
-              ON CONFLICT (producto_id) DO NOTHING
+              ON CONFLICT (producto_id) DO UPDATE SET
+                llenas=EXCLUDED.llenas,
+                vacias=EXCLUDED.vacias,
+                kilos_en_uso=EXCLUDED.kilos_en_uso,
+                kilos_restantes=EXCLUDED.kilos_restantes,
+                para_cambio=EXCLUDED.para_cambio,
+                en_uso=EXCLUDED.en_uso
               RETURNING producto_id
             ),
             movimiento AS (
               INSERT INTO movimientos_stock (id,tipo_mov,producto_id,repartidor_id,llenas,vacias,defectuosas,observaciones,referencia_id,fecha)
-              SELECT ${movId},'balance_inicial',${pid},'',${llenas},${vacias},${para_cambio},'Alta inicial de balance',${movId},NOW()
-              FROM creado
+              SELECT ${movId},
+                CASE WHEN EXISTS (SELECT 1 FROM previo) THEN 'ajuste_manual' ELSE 'balance_inicial' END,
+                ${pid},'',
+                ${llenas},${vacias},${para_cambio},
+                ${motivo} || CASE WHEN EXISTS (SELECT 1 FROM previo)
+                  THEN ' | Anterior: llenas='||(SELECT llenas FROM previo)||', vacias='||(SELECT vacias FROM previo)||', para_cambio='||(SELECT para_cambio FROM previo)
+                  ELSE ' | Alta inicial' END,
+                ${movId},NOW()
+              FROM actualizado
               ON CONFLICT (id) DO NOTHING
               RETURNING id
             )
-            SELECT producto_id FROM creado
+            SELECT producto_id FROM actualizado
           `;
-          if (!balance.rows.length) return res.status(409).json({ok:false,error:'Ya existe un balance para este producto. No se sobrescribió el inventario.'});
-          return res.status(200).json({ ok: true, inicializado: true });
+          if (!balance.rows.length) return res.status(409).json({ok:false,error:'Este ajuste ya fue registrado. Actualizá el stock para ver el saldo vigente.'});
+          return res.status(200).json({ ok: true, inicializado: true, ajustado: true });
         }
       }
 
