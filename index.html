@@ -421,6 +421,12 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     </div>
   </div>
 
+  <div class="card" style="margin-top:16px">
+    <h3 style="margin-bottom:8px">🚚 Stock de camionetas por repartidor</h3>
+    <p style="font-size:12px;color:#64748b;margin-bottom:10px">Existencias transferidas desde el depósito. Este detalle no se suma nuevamente al stock local.</p>
+    <div id="tablaStockCamionetas" style="overflow-x:auto">Cargando stock de camionetas...</div>
+  </div>
+
   <!-- TAB 2: TUBO EN USO -->
 <!-- PESTAÑA TUBO 43.5 EN USO - SOLO ESTE DIV -->
 <div id="tabStockTubo" class="hidden">
@@ -2146,8 +2152,47 @@ window.cargarPendientesTubo45 = async function(){
   }catch(e){panel.innerHTML='<div style="color:#f87171;padding:8px">'+String(e.message||'Error al cargar pendientes')+'</div>';}
 };
 
+window.cargarStockCamionetas = async function(){
+  const cont=document.getElementById('tablaStockCamionetas');
+  if(!cont) return;
+  try{
+    const [rStock,rReps]=await Promise.all([
+      fetch(API+'?table=stock_camioneta',{cache:'no-store'}),
+      fetch(API+'?table=repartidores',{cache:'no-store'})
+    ]);
+    const [jStock,jReps]=await Promise.all([rStock.json(),rReps.json()]);
+    if(!rStock.ok||jStock.ok===false||!rReps.ok||jReps.ok===false) throw new Error(jStock.error||jReps.error||'No se pudo consultar el stock de camionetas.');
+    const stock=jStock.data||[];
+    const reps=jReps.data||[];
+    const nombres=new Map(reps.map(x=>[String(x.id),String(x.nombre||('Repartidor '+x.id))]));
+    const filas=stock.filter(x=>['11','13','45'].includes(String(x.producto_id))).sort((a,b)=>{
+      const rep=String(a.repartidor_id).localeCompare(String(b.repartidor_id),undefined,{numeric:true});
+      return rep||Number(a.producto_id)-Number(b.producto_id);
+    });
+    if(!filas.length){
+      cont.innerHTML='<p style="padding:10px;color:#64748b">No hay existencias registradas en camionetas.</p>';
+      return;
+    }
+    const grupos=new Map();
+    filas.forEach(x=>{
+      const id=String(x.repartidor_id||'');
+      if(!grupos.has(id)) grupos.set(id,[]);
+      grupos.get(id).push(x);
+    });
+    cont.innerHTML=[...grupos.entries()].map(([id,items])=>
+      '<div style="margin-bottom:14px"><h4 style="margin:4px 0 8px">🛵 '+(nombres.get(id)||('Repartidor '+id)).replace(/[&<>"']/g,'')+'</h4><table style="min-width:520px"><thead><tr><th>Producto</th><th>Llenas</th><th>Vacías</th><th>P/Cambio</th></tr></thead><tbody>'+
+      items.map(x=>'<tr><td>'+String(x.producto_id)+' kg</td><td style="text-align:center;color:#16a34a;font-weight:800">'+(Number(x.llenas)||0)+'</td><td style="text-align:center">'+(Number(x.vacias)||0)+'</td><td style="text-align:center;color:#dc2626">'+(Number(x.defectuosas)||0)+'</td></tr>').join('')+
+      '</tbody></table></div>'
+    ).join('');
+  }catch(e){
+    cont.innerHTML='<p style="padding:10px;color:#dc2626">No se pudo cargar el stock de camionetas: '+String(e.message||e)+'</p>';
+    console.error('cargarStockCamionetas',e);
+  }
+};
+
 window.cargarStock = async function(){
   try{
+    await window.cargarStockCamionetas();
     const rDep = await fetch(API+'?table=deposito',{cache:'no-store'});
     const jDep = await rDep.json();
     let dep = jDep.data || [];
