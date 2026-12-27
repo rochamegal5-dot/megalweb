@@ -1022,6 +1022,9 @@ try {
           const digitos=telefonoEncontrado.replace(/[^0-9]/g,'');
           if (digitos) {
             const idCliente='cli_encontrado_'+String(body.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,'');
+            await sql`UPDATE clientes SET tipo='comercio'
+              WHERE regexp_replace(COALESCE(telefono,''),'[^0-9]','','g')=${digitos}
+                AND lower(trim(COALESCE(tipo,''))) IN ('','consumidor_final')`;
             await sql`INSERT INTO clientes (id,nombre,telefono,direccion,tipo)
               SELECT ${idCliente},${String(body.nombre||'').trim()},${telefonoEncontrado},'', 'comercio'
               WHERE NOT EXISTS (
