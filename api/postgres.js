@@ -110,6 +110,7 @@ try {
     await sql`ALTER TABLE ventas ADD COLUMN IF NOT EXISTS estado TEXT DEFAULT 'Cobrado'`;
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS tipo TEXT DEFAULT ''`;
     await sql`ALTER TABLE puntos_ref ADD COLUMN IF NOT EXISTS categoria TEXT DEFAULT ''`;
+    await sql`ALTER TABLE puntos_ruta ADD COLUMN IF NOT EXISTS origen TEXT DEFAULT 'sin_clasificar'`;
 
       })().catch(error => { schemaReady = null; throw error; });
     }
@@ -1072,9 +1073,12 @@ try {
       if (table === 'stock_deposito') return res.status(409).json({ok:false,error:'El stock de depósito se modifica mediante operaciones auditadas.'});
       if (table === 'movimientos_stock') return res.status(409).json({ok:false,error:'Los movimientos de stock se generan automáticamente con cada operación.'});
       if (table === 'puntos_ruta') {
-        await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}, telefono=${body.telefono||''}, latitud=${parseFloat(body.latitud)||0}, longitud=${parseFloat(body.longitud)||0}, tipo=${body.tipo||''}, categoria=${body.categoria||body.tipo||''}`;
+        // El origen no depende del texto enviado por el cliente: los dispositivos autorizados
+        // de GasTrack quedan identificados como celular; las altas desde Megalweb, como web.
+        const origenPunto = device ? 'celular' : (body.origen === 'web' ? 'web' : (body.origen || 'web'));
+        await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha, origen) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}, ${origenPunto}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}, telefono=${body.telefono||''}, latitud=${parseFloat(body.latitud)||0}, longitud=${parseFloat(body.longitud)||0}, tipo=${body.tipo||''}, categoria=${body.categoria||body.tipo||''}, origen=${origenPunto}`;
         const telefonoEncontrado=String(body.telefono||'').trim();
-        if (String(body.tipo||'').toLowerCase()==='encontrado' && telefonoEncontrado) {
+        if (origenPunto === 'celular' && String(body.tipo||'').toLowerCase()==='encontrado' && telefonoEncontrado) {
           const digitos=telefonoEncontrado.replace(/[^0-9]/g,'');
           if (digitos) {
             const idCliente='cli_encontrado_'+String(body.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,'');
