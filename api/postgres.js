@@ -1019,11 +1019,11 @@ try {
         await sql`INSERT INTO puntos_ruta (id, nombre, telefono, latitud, longitud, tipo, categoria, fecha) VALUES (${body.id}, ${body.nombre||''}, ${body.telefono||''}, ${parseFloat(body.latitud)||0}, ${parseFloat(body.longitud)||0}, ${body.tipo||''}, ${body.categoria||body.tipo||''}, ${body.fecha||new Date().toISOString()}) ON CONFLICT (id) DO UPDATE SET nombre=${body.nombre||''}, telefono=${body.telefono||''}, latitud=${parseFloat(body.latitud)||0}, longitud=${parseFloat(body.longitud)||0}, tipo=${body.tipo||''}, categoria=${body.categoria||body.tipo||''}`;
         const telefonoEncontrado=String(body.telefono||'').trim();
         if (String(body.tipo||'').toLowerCase()==='encontrado' && telefonoEncontrado) {
-          const digitos=telefonoEncontrado.replace(/\\D/g,'');
+          const digitos=telefonoEncontrado.replace(/[^0-9]/g,'');
           if (digitos) {
             const idCliente='cli_encontrado_'+String(body.id||Date.now()).replace(/[^a-zA-Z0-9_-]/g,'');
             await sql`INSERT INTO clientes (id,nombre,telefono,direccion,tipo)
-              SELECT ${idCliente},${String(body.nombre||'').trim()},${telefonoEncontrado},'', 'consumidor_final'
+              SELECT ${idCliente},${String(body.nombre||'').trim()},${telefonoEncontrado},'', 'comercio'
               WHERE NOT EXISTS (
                 SELECT 1 FROM clientes
                 WHERE regexp_replace(COALESCE(telefono,''),'[^0-9]','','g')=${digitos}
