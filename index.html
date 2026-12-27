@@ -1990,8 +1990,24 @@ async function editarCliente(id){
   let nn = prompt('Nombre:', actual.nombre||''); if(nn===null) return;
   let tt = prompt('Teléfono:', actual.telefono||''); if(tt===null) return;
   let dd = prompt('Dirección:', actual.direccion||''); if(dd===null) return;
-  await fetch('/api/postgres?table=clientes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:actual.id,nombre:nn,telefono:tt,direccion:dd,tipo:actual.tipo||'consumidor_final'})});
-  cargarClientes();
+  const tipos=[
+    {valor:'consumidor_final',nombre:'Consumidor Final'},
+    {valor:'mides',nombre:'MIDES'},
+    {valor:'comercio',nombre:'Comercio'},
+    {valor:'comercio_especial',nombre:'Comercio Especial'},
+    {valor:'comercio_mides',nombre:'Comercio MIDES'}
+  ];
+  const tipoActual=actual.tipo||'consumidor_final';
+  const opciones=tipos.map((t,i)=>(t.valor===tipoActual?'▶ ':'')+(i+1)+'. '+t.nombre).join('\\n');
+  const eleccion=prompt('Tipo de cliente:\\n'+opciones+'\\n\\nIngresá el número del tipo:',String(Math.max(1,tipos.findIndex(t=>t.valor===tipoActual)+1)));
+  if(eleccion===null) return;
+  const tipoElegido=tipos[Number(eleccion.trim())-1];
+  if(!tipoElegido) return alert('Tipo de cliente no válido. No se guardaron los cambios.');
+  const r=await fetch('/api/postgres?table=clientes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:actual.id,nombre:nn,telefono:tt,direccion:dd,tipo:tipoElegido.valor})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok||j.ok===false) return alert(j.error||'No se pudo actualizar el cliente.');
+  await cargarClientes();
+  alert('Cliente actualizado correctamente.');
 }
 function exportarClientesCSV(){
   let csv='Nombre,Telefono,Direccion,Tipo\n';
