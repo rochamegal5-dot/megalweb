@@ -1998,8 +1998,8 @@ async function editarCliente(id){
     {valor:'comercio_mides',nombre:'Comercio MIDES'}
   ];
   const tipoActual=actual.tipo||'consumidor_final';
-  const opciones=tipos.map((t,i)=>(t.valor===tipoActual?'▶ ':'')+(i+1)+'. '+t.nombre).join('\\n');
-  const eleccion=prompt('Tipo de cliente:\\n'+opciones+'\\n\\nIngresá el número del tipo:',String(Math.max(1,tipos.findIndex(t=>t.valor===tipoActual)+1)));
+  const opciones=tipos.map((t,i)=>(t.valor===tipoActual?'▶ ':'')+(i+1)+'. '+t.nombre).join('\n');
+  const eleccion=prompt('Tipo de cliente:\n'+opciones+'\n\nIngresá el número del tipo:',String(Math.max(1,tipos.findIndex(t=>t.valor===tipoActual)+1)));
   if(eleccion===null) return;
   const tipoElegido=tipos[Number(eleccion.trim())-1];
   if(!tipoElegido) return alert('Tipo de cliente no válido. No se guardaron los cambios.');
