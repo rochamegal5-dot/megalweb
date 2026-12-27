@@ -165,7 +165,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
     <!-- 👇 MAPA ARRIBA, GRANDE, TODO EL ANCHO -->
     <div class="card" style="padding:8px; margin-bottom:8px">
       <div id="gpsMap" style="height:650px; width:100%; border-radius:12px"></div>
-      <div id="gpsPuntoWebPanel" style="display:none;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb;color:#78350f"><b id="gpsPuntoWebEstado">Elegí el lugar en el mapa.</b><div id="gpsPuntoWebCoords" style="font-size:12px;margin:5px 0"></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button onclick="confirmarPuntoWeb()" style="padding:8px 12px;background:#15803d;color:white;border:0;border-radius:7px;font-weight:800">＋ Agregar punto</button><button onclick="cancelarPuntoWeb()" style="padding:8px 12px;background:#64748b;color:white;border:0;border-radius:7px;font-weight:800">Cancelar</button></div></div>
+      <div id="gpsPuntoWebPanel" style="display:block;margin-top:10px;padding:12px;border:1px solid #f59e0b;border-radius:10px;background:#fffbeb;color:#78350f"><b id="gpsPuntoWebEstado">1. Tocá «Seleccionar lugar» y hacé clic en el mapa.</b><div id="gpsPuntoWebCoords" style="font-size:12px;margin:5px 0">2. Después de seleccionar, confirmá con «Agregar punto».</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="btnConfirmarPuntoWeb" onclick="confirmarPuntoWeb()" disabled style="padding:8px 12px;background:#15803d;color:white;border:0;border-radius:7px;font-weight:800;opacity:.5;cursor:not-allowed">＋ Agregar punto</button><button onclick="cancelarPuntoWeb()" style="padding:8px 12px;background:#64748b;color:white;border:0;border-radius:7px;font-weight:800">Cancelar</button></div></div>
     </div>
 
     <!-- 👇 PANEL DE REPARTIDORES ABAJO DEL MAPA -->
@@ -1238,6 +1238,7 @@ function actualizarPanelPuntoWeb(){
   if(!panel||!window.puntoWebCoordenada)return;
   const p=window.puntoWebCoordenada;
   panel.style.display='block';
+  const btn=document.getElementById('btnConfirmarPuntoWeb');if(btn){btn.disabled=false;btn.style.opacity='1';btn.style.cursor='pointer';}
   if(estado)estado.textContent='Lugar seleccionado. Revisá la marca y, si hace falta, arrastrala hasta el sitio exacto.';
   if(coords)coords.textContent='Latitud: '+p.lat.toFixed(6)+' · Longitud: '+p.lng.toFixed(6);
 }
@@ -1247,6 +1248,7 @@ function activarModoPunto() {
   gpsMapa.getContainer().style.cursor = 'crosshair';
   const panel=document.getElementById('gpsPuntoWebPanel');
   if(panel)panel.style.display='block';
+  const btn=document.getElementById('btnConfirmarPuntoWeb');if(btn){btn.disabled=true;btn.style.opacity='.5';btn.style.cursor='not-allowed';}
   const estado=document.getElementById('gpsPuntoWebEstado');
   if(estado)estado.textContent='Hacé clic en el mapa para seleccionar el lugar.';
   const coords=document.getElementById('gpsPuntoWebCoords');
@@ -1259,7 +1261,10 @@ function cancelarPuntoWeb(){
   window.puntoWebMarcador=null;
   window.puntoWebCoordenada=null;
   const panel=document.getElementById('gpsPuntoWebPanel');
-  if(panel)panel.style.display='none';
+  if(panel)panel.style.display='block';
+  const btn=document.getElementById('btnConfirmarPuntoWeb');if(btn){btn.disabled=true;btn.style.opacity='.5';btn.style.cursor='not-allowed';}
+  const estado=document.getElementById('gpsPuntoWebEstado');if(estado)estado.textContent='1. Tocá «Seleccionar lugar» y hacé clic en el mapa.';
+  const coords=document.getElementById('gpsPuntoWebCoords');if(coords)coords.textContent='2. Después de seleccionar, confirmá con «Agregar punto».';
 }
 async function confirmarPuntoWeb(){
   if(!window.puntoWebCoordenada){alert('Primero seleccioná un lugar en el mapa.');return;}
