@@ -1403,6 +1403,8 @@ async function cargarGpsVivo(){
         gpsMapa._puntoClickAgregado = true;
         gpsMapa.on('click', async (e) => {
           if (!modoPunto) return;
+          // Capturar las coordenadas exactas del clic antes de abrir los cuadros de diálogo.
+          const coordenadaSeleccionada = L.latLng(e.latlng.lat, e.latlng.lng);
           modoPunto = false;
           gpsMapa.getContainer().style.cursor = '';
           const nombre = prompt('Nombre obligatorio del punto encontrado:');
@@ -1421,8 +1423,8 @@ async function cargarGpsVivo(){
             id: 'pr_' + Date.now(),
             nombre: nombre.trim(),
             telefono,
-            latitud: e.latlng.lat,
-            longitud: e.latlng.lng,
+            latitud: coordenadaSeleccionada.lat,
+            longitud: coordenadaSeleccionada.lng,
             tipo: tipoWeb.toLowerCase(),
             categoria: tipoWeb.toLowerCase(),
             origen: 'web',
@@ -1462,11 +1464,12 @@ async function cargarGpsVivo(){
         gpsMarkers[id]=mk;
         posicionesRepartidores.push([lat,lng]);
         panel+=`<div style="flex:1; min-width:280px; border-left:4px solid ${colorRepartidor(id)}; padding:10px; background:#1e293b; border-radius:10px; margin-bottom:0"><b>${nombre}</b> ${estado}<br>🚀 <b style="font-size:20px">${vel.toFixed(0)} km/h</b><br>🔋 Batería: ${bat}%<br>🕒 Hace ${haceMin} min - ${fecha.toLocaleTimeString('es-UY')}<br>📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}</div>`;
-        if(document.getElementById('gpsSeguir')?.value==='1' && String(sel)===String(id)) gpsMapa.setView([lat,lng],15);
+        // No recentrar el mapa mientras el usuario está eligiendo un punto manualmente.
+        if(!modoPunto && document.getElementById('gpsSeguir')?.value==='1' && String(sel)===String(id)) gpsMapa.setView([lat,lng],15);
       });
       // En la primera carga, acercar el mapa a las ubicaciones reales de los repartidores.
       // Con uno solo se usa zoom de ciudad; con varios se encuadran juntos sin alejar demasiado.
-      if(posicionesRepartidores.length && !gpsMapa._gpsRepartidoresFit){
+      if(posicionesRepartidores.length && !gpsMapa._gpsRepartidoresFit && !modoPunto){
         if(posicionesRepartidores.length===1) gpsMapa.setView(posicionesRepartidores[0],15);
         else gpsMapa.fitBounds(L.latLngBounds(posicionesRepartidores).pad(0.18),{maxZoom:15});
         gpsMapa._gpsRepartidoresFit=true;
