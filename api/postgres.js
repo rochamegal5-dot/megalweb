@@ -332,11 +332,15 @@ try {
               WHERE repartidor_id=${rep} AND producto_id='45'
               ORDER BY id LIMIT 1 FOR UPDATE
             ),
+            deposito_estado AS MATERIALIZED (
+              SELECT producto_id FROM deposito WHERE producto_id='45' FOR UPDATE
+            ),
             camion_actualizado AS (
               UPDATE stock_camioneta s
               SET llenas=COALESCE(s.llenas,0)-${cantidad}
-              FROM camion_estado c,bloqueo
+              FROM camion_estado c,bloqueo,deposito_estado d
               WHERE s.id=c.id AND COALESCE(c.llenas,0)>=${cantidad}
+                AND NOT EXISTS (SELECT 1 FROM movimientos_stock WHERE id=${movId})
               RETURNING s.id
             ),
             actualizado AS (
