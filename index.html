@@ -1158,7 +1158,26 @@ function colorRepartidor(id){
   let h=0; for(const c of String(id)) h=(h*31+c.charCodeAt(0))%1000; return GPS_COLORES[h%GPS_COLORES.length];
 }
 
-function generarObservacionesGps(todos){
+function distanciaGpsMetros(lat1,lng1,lat2,lng2){
+  const R=6371000, rad=v=>v*Math.PI/180;
+  const dLat=rad(lat2-lat1), dLng=rad(lng2-lng1);
+  const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLng/2)**2;
+  return 2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+function buscarReferenciaCercana(lat,lng,puntos,radio=5){
+  let mejor=null, menor=radio+0.000001;
+  (Array.isArray(puntos)?puntos:[]).forEach(p=>{
+    const plat=Number(p.lat ?? p.latitud ?? p.latitude), plng=Number(p.lng ?? p.longitud ?? p.longitude);
+    if(!Number.isFinite(plat)||!Number.isFinite(plng)) return;
+    const d=distanciaGpsMetros(Number(lat),Number(lng),plat,plng);
+    if(d<=radio && d<menor){menor=d;mejor={nombre:String(p.nombre||p.id||'Punto de referencia'),distancia:d};}
+  });
+  return mejor;
+}
+function escaparHtmlGps(v){
+  return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function generarObservacionesGps(todos,puntosRef=[]){
   const obs = [];
   // Agrupar por repartidor
   const porRep = {};
@@ -1186,7 +1205,7 @@ function generarObservacionesGps(todos){
         if(inicioParada && ultimoParada){
           const mins = (ultimoParada - inicioParada) / 60000;
           if(mins >= 3){
-            obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, texto:`Se detuvo por ${Math.round(mins)} minutos` });
+            obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,5), texto:`Se detuvo por ${Math.round(mins)} minutos` });
           }
         }
         inicioParada = null; ultimoParada = null;
@@ -1195,7 +1214,7 @@ function generarObservacionesGps(todos){
     // Si quedó parado hasta el final
     if(inicioParada && ultimoParada){
       const mins = (ultimoParada - inicioParada) / 60000;
-      if(mins >= 3) obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, texto:`Se detuvo por ${Math.round(mins)} minutos` });
+      if(mins >= 3) obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,5), texto:`Se detuvo por ${Math.round(mins)} minutos` });
     }
 
     // --- EXCESO DE VELOCIDAD > 40 ---
@@ -1494,10 +1513,11 @@ async function cargarGpsVivo(){
           iconSize: [22, 22],
           iconAnchor: [11, 11]
         });
-        const mk = L.marker([lat,lng], { icon: icono }).addTo(gpsMapa).bindPopup(`<b>${nombre}</b><br>🚀 ${vel.toFixed(0)} km/h<br>${estado}<br>🔋 ${bat}%<br>Hace ${haceMin} min`);
+        const referenciaActual=vel<=3?buscarReferenciaCercana(lat,lng,pts,5):null;
+        const mk = L.marker([lat,lng], { icon: icono }).addTo(gpsMapa).bindPopup(`<b>${nombre}</b><br>🚀 ${vel.toFixed(0)} km/h<br>${estado}${referenciaActual?'<br>📌 Referencia: <b>'+escaparHtmlGps(referenciaActual.nombre)+'</b>':''}<br>🔋 ${bat}%<br>Hace ${haceMin} min`);
         gpsMarkers[id]=mk;
         posicionesRepartidores.push([lat,lng]);
-        panel+=`<div style="flex:1; min-width:280px; border-left:4px solid ${colorRepartidor(id)}; padding:10px; background:#1e293b; border-radius:10px; margin-bottom:0"><b>${nombre}</b> ${estado}<br>🚀 <b style="font-size:20px">${vel.toFixed(0)} km/h</b><br>🔋 Batería: ${bat}%<br>🕒 Hace ${haceMin} min - ${fecha.toLocaleTimeString('es-UY')}<br>📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}</div>`;
+        panel+=`<div style="flex:1; min-width:280px; border-left:4px solid ${colorRepartidor(id)}; padding:10px; background:#1e293b; border-radius:10px; margin-bottom:0"><b>${nombre}</b> ${estado}<br>🚀 <b style="font-size:20px">${vel.toFixed(0)} km/h</b><br>🔋 Batería: ${bat}%<br>🕒 Hace ${haceMin} min - ${fecha.toLocaleTimeString('es-UY')}<br>📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}${referenciaActual?'<br>📌 Referencia: <b>'+escaparHtmlGps(referenciaActual.nombre)+'</b>':''}</div>`;
         // No recentrar el mapa mientras el usuario está eligiendo un punto manualmente.
         if(!modoPunto && document.getElementById('gpsSeguir')?.value==='1' && String(sel)===String(id)) gpsMapa.setView([lat,lng],15);
       });
@@ -1530,7 +1550,7 @@ async function cargarGpsHistorico(){
     const puntosHistoricos = await cargarPuntosRefGps();
 
 // 👇 OBSERVACIONES - acá sí existe todos
-const obsHist = generarObservacionesGps(todos);
+const obsHist = generarObservacionesGps(todos,puntosHistoricos);
 const divHist = document.getElementById('gpsObsHist');
 const totalParadas = obsHist.filter(o => o.tipo === 'parada').length;
 const totalExcesos = obsHist.filter(o => o.tipo === 'exceso').length;
@@ -1539,7 +1559,7 @@ if(divHist){
   else divHist.innerHTML = `<div style="margin-bottom:10px;"><b>🛑 ${totalParadas} detenciones en 0 | ⚠️ ${totalExcesos} excesos de velocidad</b></div>` + obsHist.map(o => {
     const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
     const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+    return `<div style="border-left:4px solid ${color};background:#1e293b;padding:6px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}${o.tipo==='parada'&&o.referencia?' · 📌 '+escaparHtmlGps(o.referencia.nombre)+' (a '+Math.round(o.referencia.distancia)+' m)':''}</small></div>`;
   }).join('');
 }
 
@@ -1583,13 +1603,14 @@ async function cargarInformeDiaGps(){
     }
 
     // 👇 OBSERVACIONES ADENTRO DEL TRY, porque acá sí existe todos
-    const obs = generarObservacionesGps(todos);
+    const puntosInforme = await cargarPuntosRefGps();
+    const obs = generarObservacionesGps(todos,puntosInforme);
     html += `<h3 style="margin-top:16px;">🔍 Observaciones del día</h3>`;
     if(!obs.length) html += `<div>✅ Sin observaciones: sin detenciones en 0 ni excesos de velocidad.</div>`;
     else html += obs.map(o => {
       const icono = o.tipo === 'parada' ? '🛑' : '⚠️';
       const color = o.tipo === 'parada' ? '#f59e0b' : '#ef4444';
-      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}</small></div>`;
+      return `<div style="border-left:4px solid ${color};background:#1e293b;padding:8px 10px;margin-bottom:6px;border-radius:8px;">${icono} <b>${o.repartidor}</b> - ${o.texto}<br><small>${formatoHoraGps(o.inicio)} a ${formatoHoraGps(o.fin)} | 📍 ${o.lat.toFixed(5)}, ${o.lng.toFixed(5)}${o.tipo==='parada'&&o.referencia?' · 📌 '+escaparHtmlGps(o.referencia.nombre)+' (a '+Math.round(o.referencia.distancia)+' m)':''}</small></div>`;
     }).join('');
 
     // 👇 TAMBIÉN actualiza el div separado si lo tenés en el HTML
