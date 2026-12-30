@@ -1347,7 +1347,7 @@ async function cargarPuntosRefGps(){
   pts.forEach(p=>{
     const origen=String(p.origen||'').toLowerCase();
     const esRuta=p._origen==='puntos_ruta';
-    const tipo=String(p.tipo||p.categoria||p.direccion||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+    const tipo=String(p.tipo||p.categoria||p.direccion||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
     if(esRuta && origen==='celular'){conteo.encontrados++;return;}
     if(tipo.includes('comercio')) conteo.comercios++;
     else if(tipo.includes('encontrado')) conteo.encontrados++;
