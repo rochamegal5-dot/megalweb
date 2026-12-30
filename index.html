@@ -123,6 +123,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
 <div id="view-resumen" class="view-section">
   <div class="card">
     <h3 style="font-weight:900">📊 Resumen - Rocha</h3>
+    <div class="card" style="margin-top:12px"><h4 style="margin:0 0 8px 0">📍 Puntos de referencia y encontrados</h4><div id="resPuntosResumen" style="display:flex;gap:6px;flex-wrap:wrap"><span style="font-size:12px;color:#94a3b8">Cargando clasificación de puntos...</span></div></div>
     <p style="font-size:11px;color:#94a3b8">Megal Gas - PostgreSQL local vía Megal Bridge</p>
     <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px">
       <div class="card" style="margin:0;text-align:center"><p style="font-size:10px;color:#94a3b8">VENTAS HOY</p><b id="resVentasHoy" style="font-size:20px;color:#22c55e">$0</b><p style="font-size:10px" id="resVentasCount">0 ventas</p></div>
@@ -175,7 +176,6 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
       </div>
       <div class="card" style="flex:1; min-width:250px; padding:10px">
         <div style="font-weight:900">📍 Puntos de referencia</div>
-        <div id="gpsPuntosResumen" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"></div>
         <div id="gpsPuntosRef" style="font-size:13px; margin-top:6px">Cargando puntos...</div>
       </div>
     </div>
@@ -1086,6 +1086,7 @@ function mostrarSeccion(id, btn){
 //<!-- RESUMEN -->
 async function cargarResumen(){
  try{
+  try{ await cargarPuntosRefGps(); }catch(e){ console.warn('Resumen puntos:',e); }
   const hoy=new Date().toISOString().split('T')[0];
   const rV=await fetch(API+'?table=ventas',{cache:'no-store'}); 
   const jV=await rV.json(); 
@@ -1358,7 +1359,7 @@ async function cargarPuntosRefGps(){
     else if(tipo.includes('taller')) conteo.talleres++;
     else conteo.otros++;
   });
-  const resumen=document.getElementById('gpsPuntosResumen');
+  const resumen=document.getElementById('resPuntosResumen') || document.getElementById('gpsPuntosResumen');
   if(resumen){
     const items=[['Total',pts.length],['Comercios',conteo.comercios],['Encontrados',conteo.encontrados],['Locales',conteo.locales],['Clientes',conteo.clientes],['Depósitos',conteo.depositos],['Casas',conteo.casas],['Talleres',conteo.talleres],['Otros',conteo.otros]];
     resumen.innerHTML=items.map(([nombre,cantidad])=>'<span style="background:#e2e8f0;color:#1e293b;border-radius:7px;padding:4px 7px;font-size:12px"><b>'+nombre+':</b> '+cantidad+'</span>').join('');
