@@ -1164,7 +1164,7 @@ function distanciaGpsMetros(lat1,lng1,lat2,lng2){
   const a=Math.sin(dLat/2)**2+Math.cos(rad(lat1))*Math.cos(rad(lat2))*Math.sin(dLng/2)**2;
   return 2*R*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
 }
-function buscarReferenciaCercana(lat,lng,puntos,radio=5){
+function buscarReferenciaCercana(lat,lng,puntos,radio=10){
   let mejor=null, menor=radio+0.000001;
   (Array.isArray(puntos)?puntos:[]).forEach(p=>{
     const plat=Number(p.lat ?? p.latitud ?? p.latitude), plng=Number(p.lng ?? p.longitud ?? p.longitude);
@@ -1205,7 +1205,7 @@ function generarObservacionesGps(todos,puntosRef=[]){
         if(inicioParada && ultimoParada){
           const mins = (ultimoParada - inicioParada) / 60000;
           if(mins >= 3){
-            obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,5), texto:`Se detuvo por ${Math.round(mins)} minutos` });
+            obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,10), texto:`Se detuvo por ${Math.round(mins)} minutos` });
           }
         }
         inicioParada = null; ultimoParada = null;
@@ -1214,7 +1214,7 @@ function generarObservacionesGps(todos,puntosRef=[]){
     // Si quedó parado hasta el final
     if(inicioParada && ultimoParada){
       const mins = (ultimoParada - inicioParada) / 60000;
-      if(mins >= 3) obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,5), texto:`Se detuvo por ${Math.round(mins)} minutos` });
+      if(mins >= 3) obs.push({ tipo:'parada', repartidor:nombre, id, inicio:inicioParada, fin:ultimoParada, mins:Math.round(mins), lat:latParada, lng:lngParada, referencia:buscarReferenciaCercana(latParada,lngParada,puntosRef,10), texto:`Se detuvo por ${Math.round(mins)} minutos` });
     }
 
     // --- EXCESO DE VELOCIDAD > 40 ---
@@ -1513,7 +1513,7 @@ async function cargarGpsVivo(){
           iconSize: [22, 22],
           iconAnchor: [11, 11]
         });
-        const referenciaActual=vel<=3?buscarReferenciaCercana(lat,lng,pts,5):null;
+        const referenciaActual=vel<=3?buscarReferenciaCercana(lat,lng,pts,10):null;
         const mk = L.marker([lat,lng], { icon: icono }).addTo(gpsMapa).bindPopup(`<b>${nombre}</b><br>🚀 ${vel.toFixed(0)} km/h<br>${estado}${referenciaActual?'<br>📌 Referencia: <b>'+escaparHtmlGps(referenciaActual.nombre)+'</b>':''}<br>🔋 ${bat}%<br>Hace ${haceMin} min`);
         gpsMarkers[id]=mk;
         posicionesRepartidores.push([lat,lng]);
