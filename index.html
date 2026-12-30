@@ -175,6 +175,7 @@ body:not(.authenticated) .erp-sidebar, body:not(.authenticated) .main { display:
       </div>
       <div class="card" style="flex:1; min-width:250px; padding:10px">
         <div style="font-weight:900">📍 Puntos de referencia</div>
+        <div id="gpsPuntosResumen" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px"></div>
         <div id="gpsPuntosRef" style="font-size:13px; margin-top:6px">Cargando puntos...</div>
       </div>
     </div>
@@ -1340,6 +1341,28 @@ async function cargarPuntosRefGps(){
       .map(p=>({...p,_origen:'puntos_ruta',direccion:String(p.tipo||p.categoria||'Encontrado')}));
   }catch(e){ errores.push('Puntos de ruta: '+e.message); console.warn('GPS puntos_ruta:',e); }
   const pts=[...referencias,...encontrados];
+  // Resumen por clasificación: los registros de la app se cuentan como Encontrados;
+  // los puntos web y las referencias se agrupan por su tipo/categoría.
+  const conteo={comercios:0,encontrados:0,locales:0,clientes:0,depositos:0,casas:0,talleres:0,otros:0};
+  pts.forEach(p=>{
+    const origen=String(p.origen||'').toLowerCase();
+    const esRuta=p._origen==='puntos_ruta';
+    const tipo=String(p.tipo||p.categoria||p.direccion||'').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');
+    if(esRuta && origen==='celular'){conteo.encontrados++;return;}
+    if(tipo.includes('comercio')) conteo.comercios++;
+    else if(tipo.includes('encontrado')) conteo.encontrados++;
+    else if(tipo.includes('local')) conteo.locales++;
+    else if(tipo.includes('cliente')) conteo.clientes++;
+    else if(tipo.includes('deposito')) conteo.depositos++;
+    else if(tipo.includes('casa')) conteo.casas++;
+    else if(tipo.includes('taller')) conteo.talleres++;
+    else conteo.otros++;
+  });
+  const resumen=document.getElementById('gpsPuntosResumen');
+  if(resumen){
+    const items=[['Total',pts.length],['Comercios',conteo.comercios],['Encontrados',conteo.encontrados],['Locales',conteo.locales],['Clientes',conteo.clientes],['Depósitos',conteo.depositos],['Casas',conteo.casas],['Talleres',conteo.talleres],['Otros',conteo.otros]];
+    resumen.innerHTML=items.map(([nombre,cantidad])=>'<span style="background:#e2e8f0;color:#1e293b;border-radius:7px;padding:4px 7px;font-size:12px"><b>'+nombre+':</b> '+cantidad+'</span>').join('');
+  }
   const validos=pts.filter(p=>{
     const lat=Number(p.lat ?? p.latitud ?? p.latitude);
     const lng=Number(p.lng ?? p.longitud ?? p.longitude);
