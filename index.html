@@ -1411,7 +1411,8 @@ async function cargarPuntosRefGps(){
     const dir = (p.direccion || '').toLowerCase();
     const tipo = String(p.tipo||'').toLowerCase();
     const categoria = String(p.categoria||'').toLowerCase();
-    if(tipo==='encontrado' || categoria==='prospecto' || (p._origen==='puntos_ruta' && String(p.tipo||'').toLowerCase()==='encontrado')) color = '#A855F7'; // encontrado/prospecto
+    if(tipo==='otro' || tipo==='otros' || categoria==='otro' || categoria==='otros' || dir.trim().startsWith('otro')) color = '#64748B'; // gris: otros
+    else if(tipo==='encontrado' || categoria==='prospecto' || (p._origen==='puntos_ruta' && String(p.tipo||'').toLowerCase()==='encontrado')) color = '#A855F7'; // encontrado/prospecto
     else if(dir.includes('comercio')) color = '#F59E0B'; // amarillo
     else if(dir.includes('local')) color = '#22C55E'; // verde
     else if(dir.includes('encontrado')) color = '#A855F7'; // violeta
